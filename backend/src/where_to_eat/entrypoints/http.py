@@ -8,19 +8,20 @@ from uuid import UUID
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import AfterValidator, BaseModel, StringConstraints
 
 from where_to_eat.adapters.ai import AiError, AiLimitReached
 from where_to_eat.adapters.postgres.database import migrate
 from where_to_eat.application.discover import Discovery, UnknownCity
 from where_to_eat.domain.dish import Allergen, Diet
 from where_to_eat.domain.geography import Coordinates
+from where_to_eat.domain.reading import clean
 from where_to_eat.domain.search import FoundDish, NotADish, Place, PlaceWithDishes
 from where_to_eat.entrypoints.application import Application
 from where_to_eat.entrypoints.settings import Settings
 
 MatchName = Literal["exact", "similar", "alternative", "near", "partial"]  # in the order of Match
-type Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+type Name = Annotated[str, AfterValidator(clean), StringConstraints(min_length=1, max_length=100)]
 
 
 class SearchRequest(BaseModel):

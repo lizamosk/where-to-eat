@@ -15,7 +15,7 @@ class Cities:
 
     def find(self, text: str) -> City | None:
         """ "malaga" or "Málaga, ES". None also if two countries have it and the text does not say which."""
-        name, _, country = (part.strip() for part in text.replace("\0", "").partition(","))
+        name, _, country = (part.strip() for part in text.partition(","))
         with self._pool.connection() as conn:
             rows = (
                 conn.cursor(row_factory=class_row(City))

@@ -70,6 +70,14 @@ def test_an_answer_of_the_ai_that_was_remembered(world):
     assert not {"ai_ms", "input_tokens", "output_tokens"} & second.keys()
 
 
+def test_a_failed_answer_of_the_ai_is_asked_again(world):
+    answer, world.ai.search = world.ai.search, httpx2.Response(500)
+    assert world.ask().status_code == 502
+    world.ai.search = answer
+    world.discover()
+    assert [row["attributes"]["remembered"] for row in searches(world)] == [False, False]
+
+
 @pytest.mark.parametrize(
     ("dishes", "names", "result"),
     [

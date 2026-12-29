@@ -39,6 +39,7 @@ Imports go one way: `entrypoints` → `application` → `adapters` → `domain`.
 - Keep SQL plain and light: types, keys, `NOT NULL`, simple ranges. Business rules live in the core, so changing one needs no
   migration.
 - Money is whole cents everywhere, also in the API. Only the website formats it.
+- A comment in a migration is about its schema only, never about who reads the data or how.
 - Never edit a merged migration. Fix data with a job that uses the application's code, not with SQL by hand.
 - The application runs as several copies at once. Being correct must never depend on the memory of one process: coordinate
   through the database.

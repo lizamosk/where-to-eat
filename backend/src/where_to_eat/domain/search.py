@@ -141,7 +141,6 @@ class SearchResult(StrEnum):
 
 
 def result_of(places: Sequence[PlaceWithDishes], maybe: Sequence[Place]) -> SearchResult:
-    """Of a search that was answered."""
     if places:
         return SearchResult.FOUND if _has_real_match(places) else SearchResult.WEAK_ONLY
     return SearchResult.MAYBE_ONLY if maybe else SearchResult.NOTHING

@@ -2,6 +2,7 @@ import logging
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime
 from threading import Event
 
@@ -26,6 +27,12 @@ log = logging.getLogger(__name__)
 NOT_READ = "not read"
 
 
+@dataclass(frozen=True, slots=True)
+class Totals:
+    results: Counter[str]  # restaurants by how they ended
+    errors: Counter[str]  # failed ones by the name of the error
+
+
 class ReadMenus:
     def __init__(
         self,
@@ -39,10 +46,7 @@ class ReadMenus:
         self._clock = clock
         self._workers = workers
 
-    def __call__(
-        self, report: Callable[[str], None], city: City | None = None, limit: int | None = None
-    ) -> tuple[Counter[str], Counter[str]]:
-        """How many restaurants ended how, and how many failed with which error."""
+    def __call__(self, report: Callable[[str], None], city: City | None = None, limit: int | None = None) -> Totals:
         limit_used = Event()
         failures: list[str] = []
 
@@ -62,7 +66,7 @@ class ReadMenus:
 
         with ThreadPoolExecutor(self._workers) as pool:
             results = Counter(pool.map(read, self._due(city)[:limit]))
-        return results, Counter(failures)
+        return Totals(results, Counter(failures))
 
     def _due(self, city: City | None) -> list[Summary]:
         now = self._clock()

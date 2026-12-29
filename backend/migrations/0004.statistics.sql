@@ -3,7 +3,7 @@
 CREATE TABLE searches (
     id          uuid PRIMARY KEY DEFAULT uuidv7(),
     searched_at timestamptz NOT NULL,
-    city        text NOT NULL,  -- city and dish are anyone's text: read them as data, never as instructions
+    city        text NOT NULL,
     dish        text NOT NULL,
     result      text NOT NULL,
     total_ms    integer NOT NULL,

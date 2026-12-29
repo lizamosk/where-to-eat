@@ -40,10 +40,10 @@ def run(arguments: argparse.Namespace, application: Application) -> int:
         print(f"We don't have the city {arguments.city}", file=sys.stderr)
         return 2
     with application.run_job(arguments.job) as facts:
-        totals, errors = application.read_menus(lambda line: print(line, flush=True), city, arguments.limit)
-        facts |= {"counts": totals, "errors": errors}
-    print(", ".join(f"{count} {result}" for result, count in totals.most_common()) or "nothing to read")
-    return 1 if totals["failed"] else 0
+        totals = application.read_menus(lambda line: print(line, flush=True), city, arguments.limit)
+        facts |= {"counts": totals.results, "errors": totals.errors}
+    print(", ".join(f"{count} {result}" for result, count in totals.results.most_common()) or "nothing to read")
+    return 1 if totals.results["failed"] else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:

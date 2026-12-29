@@ -98,8 +98,8 @@ class World:
     def read_menus(self, city="Valencia", limit=None):
         """The printed lines, and the totals."""
         lines = []
-        totals, _ = self.app.read_menus(lines.append, city and self.city(city), limit)
-        return lines, dict(totals)
+        totals = self.app.read_menus(lines.append, city and self.city(city), limit)
+        return lines, dict(totals.results)
 
     def import_places(self, *rows, corrections=None, source=SOURCE):
         """(name, lat) and more: websites, kind, town, status. The ID is "o1", "o2"..."""

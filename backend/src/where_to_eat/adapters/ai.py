@@ -18,7 +18,7 @@ MAX_SPLITS = 2
 MAX_TEXT = 100_000  # shortcut: cuts very long pages, split them if dishes are missing
 
 type Part = str | BinaryContent
-Usage = RunUsage  # the tokens of requests, counted up in place
+Usage = RunUsage
 
 
 class AiError(Exception):
@@ -165,7 +165,7 @@ class Ai:
         )
 
     def understand(self, dish: str, usage: Usage) -> DishQuery:
-        """Raises AiError, or NotADish. Adds the tokens to usage, also then."""
+        """Raises AiError, or NotADish."""
         answer = self._ask(self._search_agent, [dish], usage)
         query = DishQuery.understood(
             dish,

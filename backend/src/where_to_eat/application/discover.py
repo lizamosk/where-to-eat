@@ -1,5 +1,3 @@
-import logging
-import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -22,7 +20,6 @@ from where_to_eat.domain.search import (
 )
 
 MAX_MAYBE = 30
-log = logging.getLogger(__name__)
 
 
 class UnknownCity(Exception):
@@ -36,6 +33,13 @@ class Discovery:
     maybe: list[Place]  # found by name, we have not read their menus
 
 
+@dataclass
+class _Answer:
+    """What the AI answered to one search text. None until it has, so a failure is asked again."""
+
+    query: DishQuery | None = None
+
+
 class Discover:
     def __init__(
         self, cities: Cities, dishes: DishIndex, reader: Ai, history: History, clock: Callable[[], datetime]
@@ -45,29 +49,29 @@ class Discover:
         self._reader = reader
         self._history = history
         self._clock = clock
-        self._understand = lru_cache(maxsize=500)(self._ask_ai)
-        self._asked = threading.local()  # .facts of this thread's search: a call of the AI adds its cost there
+        self._answer_to = lru_cache(maxsize=500)(lambda _words: _Answer())
 
     def __call__(self, dish: str, city_name: str) -> Discovery:
         started_at = self._clock()
         facts: dict[str, object] = {"ai_model": self._reader.model_name}
         try:
             discovery = self._search(dish, city_name, facts)
+            result = result_of(discovery.places, discovery.maybe)
+            return discovery
         except BaseException as error:
             facts["error"] = error_name(error)
-            self._save(city_name, dish, _failure(error), facts, started_at)
+            result = _result_of_error(error)
             raise
-        self._save(city_name, dish, result_of(discovery.places, discovery.maybe), facts, started_at)
-        return discovery
+        finally:
+            self._history.add_search(city_name, dish, result, facts, started_at, self._clock())
 
     def _search(self, dish: str, city_name: str, facts: dict[str, object]) -> Discovery:
         city = self._cities.find(city_name)
         if not city:
             raise UnknownCity("We don't know this city. GET /cities has the list")
         facts["city_id"] = str(city.id)
-        self._asked.facts = facts
-        query = self._understand(" ".join(dish.replace("\0", "").lower().split()))
-        facts |= {"words": asdict(query), "remembered": "ai_ms" not in facts}
+        query = self._understand(" ".join(dish.lower().split()), facts)
+        facts["words"] = asdict(query)
         places = best_first(self._dishes.find_dishes(query, city))
         maybe = self._dishes.places_by_name(query, city, MAX_MAYBE)
         facts |= {
@@ -78,25 +82,24 @@ class Discover:
         }
         return Discovery(places=places, similar=query.similar, maybe=maybe)
 
-    def _ask_ai(self, dish: str) -> DishQuery:
-        usage, started_at = Usage(), self._clock()
-        try:
-            return self._reader.understand(dish, usage)
-        finally:
-            self._asked.facts |= {
-                "ai_ms": milliseconds(started_at, self._clock()),
-                "input_tokens": usage.input_tokens,
-                "output_tokens": usage.output_tokens,
-            }
+    def _understand(self, words: str, facts: dict[str, object]) -> DishQuery:
+        answer = self._answer_to(words)
+        query = answer.query  # once: another thread can fill it in while we ask
+        facts["remembered"] = query is not None
+        if query is None:
+            usage, started_at = Usage(), self._clock()
+            try:
+                query = answer.query = self._reader.understand(words, usage)
+            finally:
+                facts |= {
+                    "ai_ms": milliseconds(started_at, self._clock()),
+                    "input_tokens": usage.input_tokens,
+                    "output_tokens": usage.output_tokens,
+                }
+        return query
 
-    def _save(self, city: str, dish: str, result: SearchResult, facts: dict[str, object], started_at: datetime) -> None:
-        try:
-            self._history.add_search(city, dish, result, facts, started_at, self._clock())
-        except Exception:  # the user gets the answer also then
-            log.exception("Could not save the search")
 
-
-def _failure(error: BaseException) -> SearchResult:
+def _result_of_error(error: BaseException) -> SearchResult:
     match error:
         case UnknownCity():
             return SearchResult.UNKNOWN_CITY
