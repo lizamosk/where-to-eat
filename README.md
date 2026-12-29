@@ -99,6 +99,11 @@ All checks of a pull request are in [ci.yml](.github/workflows/ci.yml).
 
 After a change of the API, the backend tests update `web/openapi.json`. Then run `npm run types` in `web/`, and commit both.
 
+## Release
+
+Publish a [release on GitHub](https://github.com/lizamosk/where-to-eat/releases/new) with a new tag like `v0.1.0`. After all
+checks, its images are at `ghcr.io/lizamosk/where-to-eat-api` and `ghcr.io/lizamosk/where-to-eat-web`, with the same tag.
+
 ## Data sources
 
 - Restaurants: [Overture Maps](https://overturemaps.org), places theme. Its data comes from Meta, Microsoft, Foursquare
