@@ -1,0 +1,449 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Where to Eat",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cities": {
+      "get": {
+        "summary": "Cities",
+        "operationId": "cities_cities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CityAnswer"
+                  },
+                  "type": "array",
+                  "title": "Response Cities Cities Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/discover": {
+      "post": {
+        "summary": "Search",
+        "operationId": "search_discover_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Allergen": {
+        "type": "string",
+        "enum": [
+          "gluten",
+          "milk",
+          "eggs",
+          "nuts",
+          "peanuts",
+          "fish",
+          "crustaceans",
+          "molluscs",
+          "soy",
+          "sesame",
+          "mustard",
+          "celery",
+          "lupin",
+          "sulphites"
+        ],
+        "title": "Allergen",
+        "description": "The 14 of the EU."
+      },
+      "CityAnswer": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "country": {
+            "type": "string",
+            "title": "Country"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "country"
+        ],
+        "title": "CityAnswer"
+      },
+      "Coordinates": {
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          }
+        },
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "Coordinates"
+      },
+      "Diet": {
+        "type": "string",
+        "enum": [
+          "vegan",
+          "vegetarian",
+          "gluten free",
+          "lactose free",
+          "dairy free"
+        ],
+        "title": "Diet"
+      },
+      "DishAnswer": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "name_original": {
+            "type": "string",
+            "title": "Name Original"
+          },
+          "ingredients": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ingredients"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "allergens": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Allergen"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allergens"
+          },
+          "diets": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Diet"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diets"
+          },
+          "match": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "similar",
+              "alternative",
+              "near",
+              "partial"
+            ],
+            "title": "Match"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "name_original",
+          "ingredients",
+          "price",
+          "currency",
+          "allergens",
+          "diets",
+          "match"
+        ],
+        "title": "DishAnswer"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "MaybeAnswer": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Coordinates"
+          },
+          "maps_url": {
+            "type": "string",
+            "title": "Maps Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "address",
+          "location",
+          "maps_url"
+        ],
+        "title": "MaybeAnswer",
+        "description": "Found by name, its menu was not read."
+      },
+      "Name": {
+        "type": "string",
+        "maxLength": 100,
+        "minLength": 1
+      },
+      "PlaceAnswer": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Coordinates"
+          },
+          "maps_url": {
+            "type": "string",
+            "title": "Maps Url"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "menu_url": {
+            "type": "string",
+            "title": "Menu Url"
+          },
+          "dishes": {
+            "items": {
+              "$ref": "#/components/schemas/DishAnswer"
+            },
+            "type": "array",
+            "title": "Dishes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "address",
+          "location",
+          "maps_url",
+          "id",
+          "menu_url",
+          "dishes"
+        ],
+        "title": "PlaceAnswer"
+      },
+      "SearchRequest": {
+        "properties": {
+          "city": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "dish": {
+            "$ref": "#/components/schemas/Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "city",
+          "dish"
+        ],
+        "title": "SearchRequest"
+      },
+      "SearchResponse": {
+        "properties": {
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceAnswer"
+            },
+            "type": "array",
+            "title": "Places"
+          },
+          "similar": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Similar"
+          },
+          "maybe": {
+            "items": {
+              "$ref": "#/components/schemas/MaybeAnswer"
+            },
+            "type": "array",
+            "title": "Maybe"
+          }
+        },
+        "type": "object",
+        "required": [
+          "places",
+          "similar",
+          "maybe"
+        ],
+        "title": "SearchResponse"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

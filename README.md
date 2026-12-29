@@ -1,208 +1,110 @@
 # Where to Eat
 
-Search dishes in restaurants of a city.
-
-## Start
-
-1. Add both keys to `.env`:
-
-   ```
-   GOOGLE_MAPS_API_KEY=...
-   AI_API_KEY=...
-   ```
-
-   Create the OpenRouter key at https://openrouter.ai/keys. The default model is `mistralai/mistral-5-flash`.
-   You can set `AI_MODEL` (and the matching price variables) to another model, such as a free one if your
-   OpenRouter account allows free models.
-
-2. Install the libraries, once. You need Python 3.12 or newer:
-
-   ```bash
-   python3 -m venv .venv
-   .venv/bin/python -m pip install -r requirements.txt
-   ```
-
-3. Install Postgres 18 with Homebrew, make the database and its tables, once:
-
-   ```bash
-   brew install postgresql@18
-   brew services start postgresql@18
-   /opt/homebrew/opt/postgresql@18/bin/createdb where_to_eat
-   .venv/bin/flask init-db
-   ```
-
-   The app uses `postgresql:///where_to_eat`. For another database, set `DATABASE_URL`.
-
-## Run the server
-
-In a terminal, from the project folder:
-
-```bash
-.venv/bin/flask run
-```
-
-The server is ready when you see `Running on http://127.0.0.1:5001`. Stop it with **Ctrl+C**.
-`.flaskenv` tells Flask where the app is (`server/app.py`) and which port to use (5001).
-After you change `.env` or the code, stop and start the server again.
-
-**In PyCharm:** Run → Edit Configurations → **+** → **Flask server**.
-Set **Target** to `server/app.py`, **Additional options** to `--port 5001`,
-and **Working directory** to the project folder. Then press Run.
-
-## Run the website
-
-You need Node.js 20.9 or newer. Install the libraries, once:
-
-```bash
-npm --prefix web install
-```
-
-Keep the server above running, and in a second terminal:
-
-```bash
-npm --prefix web run dev
-```
-
-Open http://localhost:3000. Browsers share the location only with `localhost` and HTTPS pages, so on a phone
-that opens the site by the Mac's IP address, search works but sorting by distance does not.
-
-## Folders
+Search for a dish in the restaurants of a city. How it works is in [ARCHITECTURE.md](ARCHITECTURE.md), the rules for
+changing it are in [AGENTS.md](AGENTS.md).
 
 | Folder | What is inside |
 |---|---|
-| `server/` | The app: endpoints, Google, menus, database tables |
+| `backend/` | The API, the jobs and the database migrations: Python |
 | `web/` | The website: Next.js and Material UI |
-| `tests/` | Tests with fake Google and AI, no real requests |
-| `postman/` | Postman collection and environment |
+| `postman/` | The requests of the API for Postman |
 
-## Test in Postman
+## Start
 
-Import both JSON files from `postman/`, then choose the environment **Where to Eat (local)**.
+You need Docker with Compose. On a Mac: `brew install colima docker docker-compose && colima start`.
 
-| Request | What it does |
-|---|---|
-| `POST /discover` | Starts a search for up to 10 places in a city and their matching dishes (202), or returns an answer at once (200): saved in the last 7 days, or from 5 or more saved places. `"more": true` also asks Google then |
-| `GET /cities` | The cities we can search. Another city is a 400 |
-| `GET /discover/<id>` | The answer so far. Send it every few seconds until `state` is `done` or `failed`. The POST saves the id for you |
+Create `.env` in this folder. The AI key is from [OpenRouter](https://openrouter.ai/keys): give it a spending limit,
+because the application has none of its own.
 
-`id` of a place is our restaurant's ID, or Google's if we don't have the restaurant.
-`match` is `exact` when your words are in the dish name, and `similar` for close dishes.
-`alternative` is a similar dish with your main ingredient ("salmon crepe" for "salmon pancakes"). If no place has an
-`exact` or `similar` dish, you also get dishes with only the main food. For "berry tiramisu": first other fruit
-tiramisu (`near`), then any tiramisu (`partial`).
-
-## Read menus again
-
-```bash
-.venv/bin/flask refresh
+```
+AI_API_KEY=...
+DATABASE_URL=postgresql://postgres:local@127.0.0.1/where_to_eat
 ```
 
-It reads the saved menus that were checked over 90 days ago or were read by an earlier version, and deletes the saved answers. It costs AI money.
-After changing the model (`AI_MODEL`) or the reader instructions, raise `MENU_VERSION` in `server/menus.py`, then run
-it: it reads all menus again, also the unchanged ones. It uses the restaurant's website, never the paid web search.
-
-## Restaurants from Overture
-
-Download them to `server/overture.db`. For now only Valencia:
+This starts everything: the website on http://localhost:3000 and the API on http://127.0.0.1:5001/docs.
 
 ```bash
-.venv/bin/python -m pip install overturemaps
+docker compose up --build --wait
 ```
+
+### Without containers, to change the code
+
+You also need [uv](https://docs.astral.sh/uv/) and Node.js, the version of `web/Dockerfile`: `brew install uv node`. Only the database runs
+in Docker:
 
 ```bash
-.venv/bin/python server/overture_places.py
+docker compose up --wait db
 ```
 
-Then copy them to the database:
+The API, from `backend/`:
 
 ```bash
-.venv/bin/flask import-overture
+uv sync
+uv run --env-file ../.env uvicorn --factory where_to_eat.entrypoints.http:serve --port 5001 --reload
 ```
 
-It is free: no Google, no AI. It adds the restaurants without menus, and new websites of those we have, and removes those that are gone. Running it again adds nothing twice.
-
-If Overture has a wrong website, put the right one in `server/websites.csv` with the Overture ID, or leave it empty if
-you don't know it. The next import uses it, and deletes the menus from the wrong one.
-
-Then read their menus. This costs AI money, about 0.2-0.3 cents per restaurant. Start with a few:
+The website, in another terminal, from `web/`:
 
 ```bash
-.venv/bin/flask read-menus Valencia --limit 20
+npm ci
+npm run dev
 ```
 
-It never asks Google. It skips bars, delivery and catering (`SKIPPED_TYPES` in `server/overture.py`), and stops when
-the AI limit at OpenRouter is used. Run it again to go on: new restaurants first, then those
-that failed or whose website did not work. Places
-without a menu are tried again after 90 days. To try them all now, after improving how we find menus, raise
-`CHECK_VERSION` in `server/menus.py` first. That also reads again restaurants with fewer than 5 dishes, but not those
-with a bigger menu.
+The API and the jobs bring the tables up to date when they start.
 
-## Move the data of December 2026
+Browsers share the location only with `localhost` and HTTPS pages, so sorting by distance does not work on a phone that
+opens the site by the computer's IP address.
 
-Once, for a database made before the `cities` table. Make a backup first (`pg_dump -Fc`).
+## Fill the database
+
+From `backend/`. The first two are free, and add restaurants without menus:
 
 ```bash
-.venv/bin/flask move-data
+uv run --extra overture --env-file ../.env where-to-eat download-overture places.db
+uv run --env-file ../.env where-to-eat import-overture places.db
 ```
 
-The old tables stay in the schema `old`. An error changes nothing.
-
-Then run `flask import-overture`, and merge two restaurants that Overture has under another name:
+This one reads their menus and costs AI money, about 0.2-0.3 cents per restaurant. Start with a few:
 
 ```bash
-.venv/bin/flask merge ChIJiZy0VmJPYA0RV0ouLRzFkno fbe52184-ea4b-4080-847f-5ecaf102db41
+uv run --env-file ../.env where-to-eat read-menus --city Valencia --limit 20
 ```
 
-```bash
-.venv/bin/flask merge ChIJK_HPca1JYA0R1xTKKbUGtmg 0925b3bd-5c2a-4953-8950-3785c5480709
-```
+All of them can run again at any time: they only do what is new or due. If Overture has a wrong website, put the right
+one in `overture_corrections.csv` and import again.
 
-## Cloud settings
-
-The search goes on after the response is sent, in the Flask process: the hosting must keep it running.
-
-All settings can come from environment variables; real environment variables override `.env`.
+## Settings
 
 | Variable | Default | What it does |
 |---|---|---|
-| `AI_MODEL` | `mistralai/mistral-5-flash` | OpenRouter model ID |
-| `AI_PRICE_IN_PER_M` | `0.21` | USD per million input tokens. Used only if OpenRouter does not report the cost |
-| `AI_PRICE_OUT_PER_M` | `0.60` | USD per million output tokens, the same |
-| `AI_PRICE_WEB_SEARCH_USD` | `0.007` | USD for one web search |
-| `AI_CONCURRENCY` | `10` | Maximum AI calls at once per app process. Lower it for a local model or a free tier |
-| `DATABASE_URL` | `postgresql:///where_to_eat` | Postgres database |
-| `WEB_SEARCHES` | `2` | Web searches per search |
-| `MAX_WORKERS` | `10` | Parallel place checks per search |
-| `API_URL` | `http://127.0.0.1:5001` | For the website: address of the Flask server |
-
-The app is safe for several users, also with several server processes on one database.
-The monthly limits are in the database. AI calls share one concurrency limit per process.
+| `DATABASE_URL` | none, required | Postgres 18 |
+| `AI_API_KEY` | none | The key at OpenRouter. The API and `read-menus` need it |
+| `AI_MODEL` | `mistralai/mistral-5-flash` | The model at OpenRouter |
+| `MAX_WORKERS` | `10` | Restaurants that `read-menus` checks at the same time |
+| `API_URL` | `http://127.0.0.1:5001` | For the website: the address of the API |
 
 ## Tests
 
-The tests start their own empty Postgres 18 in Docker and remove it at the end. Google, the AI and the restaurants'
-websites are fake, and any connection outside this computer is an error. On a Mac, install Docker once:
+The backend tests start their own Postgres in Docker. The websites and the AI are fake, and any other connection fails.
 
 ```bash
-brew install colima docker
-colima start
+cd backend && uv run pytest
 ```
 
 ```bash
-.venv/bin/python -m pytest -q
+cd web && npm test
 ```
 
-```bash
-npm --prefix web test
-```
+All checks of a pull request are in [ci.yml](.github/workflows/ci.yml).
+
+After a change of the API, the backend tests update `web/openapi.json`. Then run `npm run types` in `web/`, and commit both.
 
 ## Data sources
 
 - Restaurants: [Overture Maps](https://overturemaps.org), places theme. Its data comes from Meta, Microsoft, Foursquare
   and [others](https://docs.overturemaps.org/attribution/), under CDLA Permissive 2.0, Apache 2.0 and CC0 1.0. This
-  repository does not include it: `server/overture_places.py` downloads it. If you share that data, keep the licences
-  and Foursquare's notice.
-- Cities: `server/cities.csv` is a selection from [GeoNames](https://www.geonames.org), under
+  repository does not include it. If you share that data, keep the licences and Foursquare's notice.
+- Cities: a selection from [GeoNames](https://www.geonames.org), under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Menus: the restaurants' own websites. Our database is not published.
 

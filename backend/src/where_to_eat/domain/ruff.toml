@@ -1,0 +1,17 @@
+# The functional core: the same input always gives the same output. import-linter checks the modules, this the calls
+extend = "../../../pyproject.toml"
+
+[lint]
+extend-select = ["PTH123"]  # open()
+
+[lint.flake8-tidy-imports.banned-api]
+"typing.Any".msg = "Give it a type"
+"typing.cast".msg = "Parse it into a type"
+"datetime.datetime.now".msg = "The domain gets the time as an argument"
+"datetime.datetime.today".msg = "The domain gets the time as an argument"
+"datetime.date.today".msg = "The domain gets the time as an argument"
+"uuid.uuid4".msg = "The domain gets IDs as arguments"
+"uuid.uuid7".msg = "The domain gets IDs as arguments"
+"urllib.request".msg = "The domain does no I/O"
+"functools.cache".msg = "The domain keeps no state"
+"functools.lru_cache".msg = "The domain keeps no state"

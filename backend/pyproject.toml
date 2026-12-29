@@ -1,0 +1,122 @@
+[project]
+name = "where-to-eat"
+version = "0.1.0"
+description = "Finds restaurants by dish"
+license = "AGPL-3.0-only"
+requires-python = ">=3.15"
+dependencies = [
+    "beautifulsoup4~=4.15",
+    "fastapi~=0.170",
+    "httpx~=0.29.0",
+    "pillow~=13.0",
+    "protego~=0.7",
+    "psycopg[binary,pool]~=3.3",
+    "pydantic-ai-slim[openrouter]~=2.83",
+    "pypdfium2~=5.0",
+    "uvicorn~=0.40",
+    "yoyo-migrations~=9.0",
+]
+
+[project.optional-dependencies]
+overture = ["overturemaps~=2.2"]  # only for the download-overture job
+
+[project.scripts]
+where-to-eat = "where_to_eat.entrypoints.jobs:main"
+
+[dependency-groups]
+dev = [
+    "hypothesis~=6.179",
+    "import-linter~=2.18",
+    "mypy~=2.5",
+    "pytest~=9.2",
+    "pytest-github-actions-annotate-failures~=0.4",
+    "ruff",
+    "testcontainers~=4.16",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/where_to_eat"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "C4", "C90", "ERA", "UP", "SIM", "ANN", "BLE", "DTZ", "PGH", "PLC0415", "RUF", "S", "T20", "TID", "TRY"]
+ignore = [
+    "E501",    # line length is the formatter's job
+    "TRY003",  # messages belong to the error
+    "TRY300",
+    "TRY301",
+    "TRY400",
+    "RUF001",
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"typing.Any".msg = "Give it a type"
+"typing.cast".msg = "Parse it into a type"
+"unittest.mock".msg = "Fake the outside world, not our code"
+"os.environ".msg = "Only entrypoints read the environment"
+
+[tool.ruff.lint.per-file-ignores]
+"src/where_to_eat/entrypoints/jobs.py" = ["T201"]
+"src/where_to_eat/adapters/overture_download.py" = ["ANN401", "TID251", "E402", "S608"]  # the library has no types
+"src/where_to_eat/application/*" = ["BLE001"]  # one restaurant or page must not stop the others
+"tests/*" = ["S", "ANN"]
+"tests/conftest.py" = ["TID251"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+disallow_any_explicit = true
+warn_unreachable = true
+enable_error_code = ["exhaustive-match", "ignore-without-code", "redundant-expr", "truthy-bool"]
+
+[[tool.mypy.overrides]]
+module = [
+    "where_to_eat.adapters.overture_download",  # the library has no types
+    # Every pydantic model counts as an explicit Any. ruff still bans typing.Any here
+    "where_to_eat.adapters.ai",
+    "where_to_eat.adapters.overture",
+    "where_to_eat.entrypoints.http",
+]
+disallow_any_explicit = false
+
+[[tool.mypy.overrides]]
+module = ["shapely", "overturemaps", "pypdfium2", "yoyo"]
+ignore_missing_imports = true
+
+[tool.importlinter]
+root_package = "where_to_eat"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Imports go one way"
+type = "layers"
+layers = ["entrypoints", "application", "adapters", "domain"]
+containers = ["where_to_eat"]
+
+[[tool.importlinter.contracts]]
+name = "The domain and the use cases know no frameworks"
+type = "forbidden"
+allow_indirect_imports = true  # the use cases call the adapters
+source_modules = ["where_to_eat.domain", "where_to_eat.application"]
+forbidden_modules = ["httpx", "psycopg", "pydantic", "pydantic_ai", "fastapi", "bs4", "PIL", "pypdfium2", "sqlite3", "os", "socket"]
+
+[[tool.importlinter.contracts]]
+name = "The domain only decides: no I/O, no clock, no chance, no log"
+type = "forbidden"
+source_modules = ["where_to_eat.domain"]
+forbidden_modules = ["asyncio", "concurrent", "http", "io", "logging", "pathlib", "random", "secrets", "shutil", "subprocess", "sys", "tempfile", "threading", "time"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
