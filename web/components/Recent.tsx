@@ -7,14 +7,13 @@ import Link from "@mui/material/Link";
 import Skeleton from "@mui/material/Skeleton";
 import Typography from "@mui/material/Typography";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
-import { type Answer, dishCount } from "@/lib/discover";
+import { type Answer, dishCount, toRows } from "@/lib/discover";
 import { formatDate, useRecent } from "@/lib/storage";
 import Header from "./Header";
 
-function countDishes({ places, state }: Answer) {
-  const count = places.reduce((sum, place) => sum + place.dishes.length, 0);
-  if (count) return dishCount(count);
-  return state === "searching" || state === "failed" ? "Not finished" : "Nothing found";
+function countDishes(answer: Answer) {
+  const count = toRows(answer, false).length;
+  return count ? dishCount(count) : "Nothing found";
 }
 
 export default function Recent() {

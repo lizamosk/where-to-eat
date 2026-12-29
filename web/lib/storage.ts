@@ -4,7 +4,7 @@ import type { Answer, Query } from "./discover";
 
 export type Saved = Query & { id: string; at: number; located: boolean; answer: Answer };
 
-const RECENT = "recent";
+const RECENT = "searches"; // a new name when the saved answers change, so old ones are not opened
 const LIMIT = 20;
 const listeners = new Set<() => void>();
 
@@ -59,14 +59,14 @@ export function useRecent() {
 
 export function remember(query: Query, answer: Answer, located: boolean): Saved {
   const at = Date.now();
-  const saved = { dish: query.dish, city: query.city, id: at.toString(36), at, located, answer };
+  const saved = { ...query, id: at.toString(36), at, located, answer };
   const same = (old: Saved) => old.city === query.city && old.dish.toLowerCase() === query.dish.toLowerCase();
   const list = [saved, ...parse(readStored(RECENT)).filter((old) => !same(old))].slice(0, LIMIT);
   while (list.length && !store(RECENT, JSON.stringify(list))) list.pop(); // full: drop the oldest
   return saved;
 }
 
-/** News for a saved search. It keeps its place in the list. */
+/** Its place in the list stays. */
 export function update(id: string, answer: Answer, located: boolean) {
   const list = parse(readStored(RECENT));
   const index = list.findIndex((search) => search.id === id);

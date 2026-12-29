@@ -2,11 +2,11 @@
   "info": {
     "name": "Where to Eat",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Start the server first: .venv/bin/flask run"
+    "description": "Start the API first, see README.md. http://127.0.0.1:5001/docs has the same requests in the browser."
   },
   "item": [
     {
-      "name": "Discover places by dish",
+      "name": "Search a dish",
       "request": {
         "method": "POST",
         "header": [],
@@ -19,45 +19,16 @@
             "discover"
           ]
         },
-        "description": "Starts a search: 202 with an id, or 200 with a finished answer. \"more\": true asks Google also when 5 saved places match. Ask GET /discover/{id} until state is done or failed.",
+        "description": "Places with the dish on their menu, similar dishes to try, and places that may serve it by their name.",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"city\": \"{{city}}\",\n  \"dish\": \"{{dish}}\",\n  \"min_rating\": 0,\n  \"more\": false\n}",
+          "raw": "{\n  \"city\": \"{{city}}\",\n  \"dish\": \"{{dish}}\"\n}",
           "options": {
             "raw": {
               "language": "json"
             }
           }
         }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.collectionVariables.set('searchId', pm.response.json().id);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "Search progress",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/discover/{{searchId}}",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "discover",
-            "{{searchId}}"
-          ]
-        },
-        "description": "The answer so far, in the same format as POST."
       }
     },
     {
@@ -75,6 +46,24 @@
           ]
         },
         "description": "The cities we can search."
+      },
+      "response": []
+    },
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        },
+        "description": "Works only if the database answers."
       },
       "response": []
     }
