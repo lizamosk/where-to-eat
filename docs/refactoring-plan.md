@@ -10,8 +10,8 @@ why we chose what we chose. Delete it at the end.
    - [x] The decisions of the menu check are in the core, `domain/menu_check.py`.
 3. [x] Website on the new API, with types generated from it. Then delete `server/`, the old `tests/`, `requirements.txt`, `.flaskenv` and the root
    `pyproject.toml`; rewrite `README.md` and the Postman collection.
-4. [ ] CI on GitHub Actions: the checks, and a build of both images that starts them. Renovate, like Homelab: no
-   automerge, a minimum release age, actions and images pinned. Written and tried locally; left: the first run on GitHub.
+4. [x] CI on GitHub Actions: the checks, and a build of both images that starts them. Renovate, like Homelab: no
+   automerge, a minimum release age, actions and images pinned.
 5. [ ] Import of the existing database, prepared on a laptop: restore the dump, mark migration 0001 as applied
    (`uv run yoyo mark --batch --no-config-file --database postgresql+psycopg://… -r 0001.initial migrations`), start the
    application so it migrates, load every restaurant once through the domain, and dump the result as SQL. On the server,
@@ -26,7 +26,8 @@ why we chose what we chose. Delete it at the end.
 
 **For lizamosk**, the repository's owner:
 
-- [ ] Make the CI checks `backend`, `web` and `images` required on `main`.
+- [ ] Make the CI checks `backend`, `web`, `images` and `workflows` required on `main`.
+- [ ] Turn on push protection, Dependabot alerts and the default setup of CodeQL.
 - [ ] Install the Renovate app.
 - [ ] After the first release, make the two packages public, or give Homelab a read token.
 
