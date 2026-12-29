@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "group:allNonMajor", "docker:pinDigests", "helpers:pinGitHubActionDigests"],
+  "extends": ["config:recommended", "group:allNonMajor", ":maintainLockFilesMonthly", "docker:pinDigests", "helpers:pinGitHubActionDigests"],
   "minimumReleaseAge": "7 days",
   "minimumReleaseAgeBehaviour": "timestamp-optional",
   "prConcurrentLimit": 3,
