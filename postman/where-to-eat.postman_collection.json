@@ -1,0 +1,82 @@
+{
+  "info": {
+    "name": "Where to Eat",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Start the server first: .venv/bin/flask run"
+  },
+  "item": [
+    {
+      "name": "Discover places by dish",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/discover",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "discover"
+          ]
+        },
+        "description": "Starts a search: 202 with an id, or 200 with a finished answer. \"more\": true asks Google also when 5 saved places match. Ask GET /discover/{id} until state is done or failed.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"city\": \"{{city}}\",\n  \"dish\": \"{{dish}}\",\n  \"min_rating\": 0,\n  \"more\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('searchId', pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Search progress",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/discover/{{searchId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "discover",
+            "{{searchId}}"
+          ]
+        },
+        "description": "The answer so far, in the same format as POST."
+      }
+    },
+    {
+      "name": "Cities",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/cities",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "cities"
+          ]
+        },
+        "description": "The cities we can search."
+      },
+      "response": []
+    }
+  ]
+}

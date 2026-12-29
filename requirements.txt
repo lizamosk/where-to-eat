@@ -1,0 +1,10 @@
+flask~=3.1
+httpx~=0.29.0
+beautifulsoup4~=4.15
+pillow~=13.0
+pypdfium2~=5.0
+pydantic-ai-slim[openrouter]~=2.83
+python-dotenv~=1.2
+psycopg[binary,pool]~=3.3
+pytest~=9.2
+testcontainers~=4.16
