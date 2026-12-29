@@ -1,7 +1,9 @@
 "use client";
 import { createTheme } from "@mui/material/styles";
 
-const display = { fontFamily: "var(--font-display)", fontWeight: 400, textWrap: "balance" } as const;
+/** The weight is for Rubik: Paytone One has only one, and must not get a false bold. */
+export const DISPLAY = { fontFamily: "var(--font-display), var(--font-body)", fontWeight: 800, fontSynthesis: "none" } as const;
+const display = { ...DISPLAY, textWrap: "balance" } as const;
 
 export const RICE = "#ffc72e";
 

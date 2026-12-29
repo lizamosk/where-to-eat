@@ -10,8 +10,24 @@ import SearchIcon from "@mui/icons-material/Search";
 import { type City, countryName, findCity, VALENCIA } from "@/lib/cities";
 import type { Query } from "@/lib/discover";
 import { store, useStored } from "@/lib/storage";
+import { RICE } from "@/lib/theme";
 
 const filterOptions = createFilterOptions<City>({ stringify: (city) => `${city.name} ${countryName(city.country)}` });
+
+/** The city list looks like the search field: a dark line, round corners, no shadow. */
+const paper = { border: "2px solid", borderColor: "text.primary", borderRadius: "22px", boxShadow: "none", overflow: "hidden", "& .MuiAutocomplete-noOptions": { px: 2.25 } };
+const listbox = {
+  maxHeight: "max(30vh, 150px)", // short enough to open below the field on a phone, 3 cities on its side
+  p: 0.75,
+  "& .MuiAutocomplete-option": {
+    minHeight: 44,
+    px: 1.5,
+    gap: 1.5,
+    borderRadius: "14px",
+    '&[aria-selected="true"]': { bgcolor: "transparent", fontWeight: 700 },
+    '&.Mui-focused, &[aria-selected="true"].Mui-focused': { bgcolor: RICE, "& .MuiTypography-root": { color: "text.primary" } },
+  },
+};
 
 type Props = { cities: City[]; query?: Query; large?: boolean; onSubmit: (query: Query) => void };
 
@@ -36,12 +52,21 @@ export default function SearchForm({ cities, query, large, onSubmit }: Props) {
       onChange={(_, value) => setPicked(value)}
       getOptionLabel={(option) => option.name}
       filterOptions={filterOptions}
+      noOptionsText="This city is not in our list"
       disableClearable
       autoHighlight
-      sx={{ width: large ? `max(148px, ${city.name.length + 1}ch + 72px)` : { xs: 118, sm: 170 }, flex: "none" }}
-      slotProps={{ popper: { placement: large ? "bottom" : "bottom-end", style: { width: 260 } } }}
+      sx={{ width: large ? `max(148px, ${city.name.length}ch + 80px)` : { xs: `min(118px, ${city.name.length}ch + 28px)`, sm: 170 }, flex: "none" }}
+      slotProps={{
+        popper: {
+          placement: large ? "bottom" : "bottom-end",
+          style: { width: 280 },
+          modifiers: [{ name: "offset", options: { offset: large ? [0, 8] : [6, 16] } }], // clear of the field and its focus ring
+        },
+        paper: { sx: paper },
+        listbox: { sx: listbox },
+      }}
       renderOption={({ key, ...props }, option) => (
-        <Box component="li" key={key} {...props} sx={{ minHeight: 44, gap: 1 }}>
+        <Box component="li" key={key} {...props}>
           {option.name}
           <Typography variant="body2" color="textSecondary" sx={{ ml: "auto" }}>
             {countryName(option.country)}
@@ -61,13 +86,14 @@ export default function SearchForm({ cities, query, large, onSubmit }: Props) {
           inputProps={{ ...slotProps.htmlInput, "aria-label": "City" }}
           sx={{
             height: 44,
-            pr: 3.5,
+            pl: large ? 1.5 : 0,
+            pr: large ? 4.5 : 3.5,
             borderRadius: "22px",
             "&.Mui-focused": { outline: large ? "3px solid" : "none", outlineColor: "primary.main" },
             fontWeight: large ? 700 : 400,
             color: large ? "text.primary" : "text.secondary",
-            "& input": { textOverflow: "ellipsis" },
-            "& .MuiAutocomplete-endAdornment": { position: "absolute", right: 0 },
+            "& input": { textOverflow: "ellipsis", textAlign: large ? "left" : "right" }, // next to the arrow
+            "& .MuiAutocomplete-endAdornment": { position: "absolute", right: large ? 8 : 0 },
             "& .MuiAutocomplete-popupIndicator": { color: "inherit" },
           }}
         />
@@ -121,8 +147,7 @@ export default function SearchForm({ cities, query, large, onSubmit }: Props) {
             flex: 1,
             minWidth: 0,
             pl: large ? 2 : 0.5,
-            fontSize: 17,
-            fontWeight: dish && !large ? 700 : 400,
+            fontWeight: dish && !large ? 600 : 400,
             "& input": { textOverflow: "ellipsis" },
             "& input::placeholder": { color: "text.secondary", opacity: 1 },
           }}

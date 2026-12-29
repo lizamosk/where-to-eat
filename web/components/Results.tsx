@@ -38,7 +38,7 @@ import {
 import { canLocate, forgetPosition, lastPosition, LOCATION, locate, mayLocate } from "@/lib/location";
 import { EVERY, poll } from "@/lib/poll";
 import { formatDate, type Saved, store, update, useStored } from "@/lib/storage";
-import { DARK, RICE } from "@/lib/theme";
+import { DARK, DISPLAY, RICE } from "@/lib/theme";
 import Exclude, { TextButton } from "./Exclude";
 
 const VIRTUAL_FROM = 11;
@@ -116,13 +116,15 @@ export default function Results({ saved, fromHistory, noLocation, onSearch }: Pr
                 {rows.some(isReal) ? dishCount(real.length) : `No exact match${searching ? " yet" : ""}`}
               </Box>{" "}
               in {city}
-              {located && ", closest first"}
               {hidden > 0 && `, ${hidden} hidden`}
             </Typography>
             {locationButton && (
               <TextButton onClick={() => setLocation(!located)}>
                 {locating ? "Finding you…" : located ? "Stop using my location" : "Show closest first"}
               </TextButton>
+            )}
+            {answer.state === "done" && answer.total == null && (
+              <TextButton onClick={() => onSearch({ dish, city, more: true })}>More places</TextButton>
             )}
           </Box>
           {noPosition && (
@@ -138,11 +140,6 @@ export default function Results({ saved, fromHistory, noLocation, onSearch }: Pr
             onChange={(next) => setUnsaved(store(EXCLUDED, JSON.stringify(next)) ? undefined : next)}
           />
           {searching && <StillLooking answer={answer} />}
-          {answer.state === "done" && answer.total == null && (
-            <Typography sx={{ my: 1 }}>
-              These are from menus we have already read. <TextButton onClick={() => onSearch({ dish, city, more: true })}>Search for more places</TextButton>
-            </Typography>
-          )}
           {problem && (
             <Typography sx={{ my: 1 }}>
               {lost ? LOST : "The search stopped early."} There may be more dishes. <TextButton onClick={again}>Search again</TextButton>
@@ -166,7 +163,7 @@ export default function Results({ saved, fromHistory, noLocation, onSearch }: Pr
           )}
         </>
       ) : searching ? (
-        <Looking dish={dish} google />
+        <Looking dish={dish} city={city} google />
       ) : problem ? (
         <Message title="The search did not work" text={problem}>
           <Button variant="contained" onClick={again}>
@@ -250,14 +247,14 @@ function useLive(saved: Saved, fromHistory: boolean, noLocation: boolean) {
 }
 
 /** Before the first dish. A search that goes on after the first answer is asking Google. */
-export function Looking({ dish, google = false }: { dish: string; google?: boolean }) {
+export function Looking({ dish, city, google = false }: { dish: string; city: string; google?: boolean }) {
   return (
     <Box sx={{ pb: 2 }}>
       <Box sx={{ display: "grid", justifyItems: { xs: "center", sm: "start" }, pt: 1.5, pb: 2.5 }}>
         <Image src="/paella-filling.svg" alt="" width={226} height={226} loading="eager" />
       </Box>
       <Typography variant="h2" component="h1" sx={{ overflowWrap: "anywhere" }}>
-        Looking for {dish}
+        Looking for {dish} in {city}
       </Typography>
       <Typography color="textSecondary" sx={{ mt: 0.75, maxWidth: 560 }}>
         {google
@@ -490,7 +487,7 @@ function Price({ dish }: { dish: Row["dish"] }) {
     );
   const text = formatPrice(dish.price, dish.currency);
   return (
-    <Box sx={{ ...base, background: "url(/price-pan.svg) center / contain no-repeat", fontFamily: "var(--font-display)", fontSize: text.length > 7 ? 11 : text.length > 5 ? 14 : 16, whiteSpace: "nowrap" }}>
+    <Box sx={{ ...base, background: "url(/price-pan.svg) center / contain no-repeat", ...DISPLAY, fontSize: text.length > 7 ? 11 : text.length > 5 ? 14 : 16, whiteSpace: "nowrap" }}>
       {text}
     </Box>
   );

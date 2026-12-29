@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Hind, Paytone_One } from "next/font/google";
+import { Paytone_One, Rubik } from "next/font/google";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v16-appRouter";
 import CssBaseline from "@mui/material/CssBaseline";
 import Link from "@mui/material/Link";
@@ -7,8 +7,9 @@ import { ThemeProvider } from "@mui/material/styles";
 import Typography from "@mui/material/Typography";
 import theme from "@/lib/theme";
 
-const display = Paytone_One({ weight: "400", subsets: ["latin", "latin-ext"], variable: "--font-display" });
-const body = Hind({ weight: ["400", "600", "700"], subsets: ["latin", "latin-ext"], variable: "--font-body" });
+// No Cyrillic in Paytone One: those letters come from Rubik, so no Arial fallback before it
+const display = Paytone_One({ weight: "400", subsets: ["latin", "latin-ext"], variable: "--font-display", adjustFontFallback: false });
+const body = Rubik({ subsets: ["latin", "latin-ext"], variable: "--font-body" });
 
 export const metadata: Metadata = {
   title: "Where to Eat",

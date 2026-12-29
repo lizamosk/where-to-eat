@@ -20,8 +20,7 @@ __pycache__/
 # Only on my computer
 .DS_Store
 /.idea/
-/.claude/
-/.agents/
+/.claude/settings.local.json
 /.impeccable/
 /PRODUCT.md
 /scripts/

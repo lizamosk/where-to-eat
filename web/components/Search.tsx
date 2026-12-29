@@ -73,17 +73,17 @@ export default function Search({ cities }: { cities: City[] }) {
   return (
     <Container maxWidth="lg" sx={{ px: { xs: 2.5, sm: 5 }, pb: 6 }}>
       <Header onHome={goHome} />
-      <Box sx={{ maxWidth: 640, pb: 2 }}>
+      <Box sx={{ maxWidth: 640, pb: 1 }}>
         <SearchForm key={query ? `${query.dish}|${query.city}` : "empty"} cities={cities} query={query} onSubmit={submit} />
       </Box>
       <Box role="status" sx={visuallyHidden}>
-        {now?.step === "loading" && `Looking for ${now.query.dish}`}
+        {now?.step === "loading" && `Looking for ${now.query.dish} in ${now.query.city}`}
         {now?.step === "error" && now.error}
         {!now && found > 0 && `${dishCount(found)} found`}
       </Box>
       <Box component="main">
         {now?.step === "ask" && <AskLocation onAnswer={(answer) => answerLocation(now.query, answer)} />}
-        {now?.step === "loading" && <Looking dish={now.query.dish} />}
+        {now?.step === "loading" && <Looking dish={now.query.dish} city={now.query.city} />}
         {now?.step === "error" && (
           <Message title="The search did not work" text={now.error!}>
             <Button variant="contained" onClick={() => start(now.query)}>

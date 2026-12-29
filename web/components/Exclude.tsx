@@ -134,5 +134,5 @@ export default function Exclude({ excluded, total, hidden, unchecked, onChange }
 type TextButtonProps = { children: React.ReactNode; onClick: () => void; ref?: React.Ref<HTMLButtonElement>; "aria-expanded"?: boolean };
 
 export function TextButton(props: TextButtonProps) {
-  return <Link component="button" type="button" sx={{ font: "inherit", fontWeight: 600, color: "primary.main", minHeight: 44 }} {...props} />;
+  return <Link component="button" type="button" sx={{ font: "inherit", fontWeight: 600, color: "primary.main", minHeight: 32 }} {...props} />;
 }
