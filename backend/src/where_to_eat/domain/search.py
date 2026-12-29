@@ -34,9 +34,9 @@ class DishQuery:
     similar: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if not self.groups and not self.diets and not self.cooking:  # no words would match every dish
+        if not (self.groups or self.diets or self.cooking):  # no words would match every dish
             raise NotADish("This does not look like a dish")
-        if not all(self.groups) or not all(self.diets) or not all(self.cooking):
+        if not all((*self.groups, *self.diets, *self.cooking)):
             raise ValueError("an empty group of words")
 
     @property
