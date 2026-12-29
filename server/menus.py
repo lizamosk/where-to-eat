@@ -215,6 +215,7 @@ UNDERSTANDER_INSTRUCTIONS = (
     "Names for nearly the same dish count both ways: 'bowl' -> [['bowl', 'poke']], 'poke' -> [['poke', 'bowl']]. "
     "Text that is not food, like 'abcde' -> groups [] and diet []. But a real dish you don't know well stays. "
     "Fix typos. Skip words like healthy or tasty, but spicy is a group: [['spicy', 'hot', 'chili']]. "
+    "Cooking words like pulled, fried or grilled are also a group: 'pulled pork' -> [['pulled'], ['pork']]. "
     "At most 4 groups of 12 words. "
     "main is the first word of the group that says what the dish is, not its flavour or ingredient: "
     "'sea pizza' -> 'pizza', 'chicken salad' -> 'salad', 'lemon cake' -> 'cake'. "
