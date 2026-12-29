@@ -2,7 +2,7 @@ import asyncio
 import threading
 from collections.abc import Sequence
 
-import httpx
+import httpx2
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, BinaryContent, ModelProfile, NativeOutput, UsageLimits
 from pydantic_ai.exceptions import AgentRunError, ModelHTTPError, OutputTokenLimitExceeded
@@ -111,8 +111,8 @@ UNDERSTANDER_INSTRUCTIONS = (
 
 
 class Ai:
-    def __init__(self, api_key: str, model: str, transport: httpx.AsyncBaseTransport | None = None) -> None:
-        http = httpx.AsyncClient(transport=transport, timeout=600) if transport else None
+    def __init__(self, api_key: str, model: str, transport: httpx2.AsyncBaseTransport | None = None) -> None:
+        http = httpx2.AsyncClient(transport=transport, timeout=600) if transport else None
         self._model = OpenRouterModel(
             model,
             provider=OpenRouterProvider(api_key=api_key, http_client=http),

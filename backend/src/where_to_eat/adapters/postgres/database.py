@@ -23,8 +23,10 @@ def migrate(url: str, folder: Path = Path("migrations")) -> int:
     if not folder.is_dir():
         raise FileNotFoundError(f"No migrations in {folder}{os.sep}")
     # Not the lock of yoyo: it stays in the database if the process dies, and then nothing starts any more
-    with Locks(url).hold("migrations"):
-        backend = get_backend(url.replace("postgresql://", "postgresql+psycopg://", 1))
+    with (
+        Locks(url).hold("migrations"),
+        get_backend(url.replace("postgresql://", "postgresql+psycopg://", 1)) as backend,
+    ):
         waiting = backend.to_apply(read_migrations(str(folder)))
         backend.apply_migrations(waiting)
     return len(waiting)

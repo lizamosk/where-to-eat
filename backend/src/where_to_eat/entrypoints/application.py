@@ -2,7 +2,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import cached_property
 
-import httpx
+import httpx2
 
 from where_to_eat.adapters.ai import Ai
 from where_to_eat.adapters.postgres.cities import Cities
@@ -29,9 +29,9 @@ class Application:
         self,
         settings: Settings,
         *,
-        websites: httpx.BaseTransport | None = None,
+        websites: httpx2.BaseTransport | None = None,
         resolve: Resolve = addresses_of,
-        ai: httpx.AsyncBaseTransport | None = None,
+        ai: httpx2.AsyncBaseTransport | None = None,
         clock: Callable[[], datetime] = system_clock,
     ) -> None:
         self._settings = settings

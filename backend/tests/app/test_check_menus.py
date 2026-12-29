@@ -1,7 +1,7 @@
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-import httpx
+import httpx2
 import pytest
 
 from tests.fakes import FOOD, NO_DOMAIN, SITE, links_to, until
@@ -177,8 +177,8 @@ def test_blocked_site_keeps_old_dishes(world):
     [
         (500, "unreachable"),
         (429, "unreachable"),
-        (httpx.ConnectTimeout("slow"), "unreachable"),
-        (httpx.ConnectError("refused"), "unreachable"),
+        (httpx2.ConnectTimeout("slow"), "unreachable"),
+        (httpx2.ConnectError("refused"), "unreachable"),
         (404, "no_menu"),
         (403, "no_menu"),
         ("<p>Bienvenidos</p>", "no_menu"),
@@ -267,7 +267,7 @@ def test_page_not_found_and_no_parent(world, status, parent):
     ("first", "others_open", "tries", "is_read"),
     [
         ([503], True, 2, True),
-        ([httpx.ReadTimeout("slow")], True, 2, True),
+        ([httpx2.ReadTimeout("slow")], True, 2, True),
         ([503, 503], True, 2, False),
         ([404], True, 1, False),
         ([503], False, 1, False),
@@ -403,7 +403,7 @@ def test_saved_address_when_the_website_has_no_menu(world):
 def test_ai_error_after_a_tiny_menu(world):
     world.web.pages = {"/": links_to("/carta") + "<p>Tarta 18,00</p>", "/carta": "<p>Flan 4,50</p>"}
     read = world.ai.read_lines
-    world.ai.read_menu = lambda parts: httpx.Response(400, json={"error": {}}) if "Tarta" in parts[0] else read(parts)
+    world.ai.read_menu = lambda parts: httpx2.Response(400, json={"error": {}}) if "Tarta" in parts[0] else read(parts)
     cafe = world.add()
     assert world.check(cafe) == "READ" and world.dishes(cafe) == ["Flan"]
 
@@ -510,7 +510,7 @@ def test_checked_by_many_at_once(world):
 
 def test_ai_error_fails_the_check(world):
     world.web.pages = {"/": FOOD}
-    world.ai.read_menu = lambda _: httpx.Response(400, json={"error": {"message": "no", "code": 400}})
+    world.ai.read_menu = lambda _: httpx2.Response(400, json={"error": {"message": "no", "code": 400}})
     cafe = world.add()
     with pytest.raises(AiError):
         world.check(cafe)

@@ -7,7 +7,7 @@ import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
-import httpx
+import httpx2
 
 SITE = "https://a.example"
 FOOD = "<p>Sopa 5,50</p><p>Paella 14,00</p><p>Tortilla 7,00</p><p>Pollo 11,50</p><p>Flan 4,50</p>"
@@ -18,7 +18,7 @@ def links_to(*addresses):
     return "".join(f"<a href='{address}'>Carta</a>" for address in addresses)
 
 
-class FakeWeb(httpx.BaseTransport):
+class FakeWeb(httpx2.BaseTransport):
     """Pages by path, on every host. A page is HTML, "->address", bytes, a status, an error, or a function."""
 
     def __init__(self):
@@ -34,15 +34,15 @@ class FakeWeb(httpx.BaseTransport):
         if isinstance(page, Exception):
             raise page
         if isinstance(page, int):
-            return httpx.Response(page)
+            return httpx2.Response(page)
         if isinstance(page, bytes):  # no content type on purpose: some servers forget it
-            return httpx.Response(200, content=page)
+            return httpx2.Response(200, content=page)
         if page.startswith("->"):
-            return httpx.Response(302, headers={"location": page[2:]})
-        return httpx.Response(200, headers={"content-type": "text/html"}, text=page)
+            return httpx2.Response(302, headers={"location": page[2:]})
+        return httpx2.Response(200, headers={"content-type": "text/html"}, text=page)
 
 
-class FakeAi(httpx.AsyncBaseTransport):
+class FakeAi(httpx2.AsyncBaseTransport):
     """Speaks as OpenRouter. It reads menus like "Soup 5,50", one dish per line."""
 
     def __init__(self):
@@ -79,20 +79,20 @@ class FakeAi(httpx.AsyncBaseTransport):
         if "restaurant menu" not in json.dumps(body["messages"][0]):
             self.searches.append(parts[0])
             blank = {"groups": [], "main": "", "wider": [], "diet": [], "similar": []}
-            return self.reply(self.search if isinstance(self.search, httpx.Response) else blank | self.search)
+            return self.reply(self.search if isinstance(self.search, httpx2.Response) else blank | self.search)
         self.menus.append(parts)
         if self.gate:
             await asyncio.to_thread(self.gate.wait, 5)
         if self.broken_by and any(self.broken_by in part for part in parts if part):
-            return httpx.Response(402, json={"error": {"code": 402, "message": "Insufficient credits"}})
+            return httpx2.Response(402, json={"error": {"code": 402, "message": "Insufficient credits"}})
         answer = self.read_menu(parts)
-        if isinstance(answer, httpx.Response | str):
+        if isinstance(answer, httpx2.Response | str):
             return self.reply(answer)
         return self.reply({"dishes": answer, "language": "es", "restaurant_name": self.restaurant_name})
 
     @staticmethod
     def reply(answer):
-        if isinstance(answer, httpx.Response):
+        if isinstance(answer, httpx2.Response):
             return answer
         too_long = answer == "too long"
         reason = "length" if too_long else "stop"
@@ -100,7 +100,7 @@ class FakeAi(httpx.AsyncBaseTransport):
         choice = {"index": 0, "finish_reason": reason, "native_finish_reason": reason, "message": message}
         usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
         head = {"id": "x", "object": "chat.completion", "created": 1, "model": "fake", "provider": "Fake"}
-        return httpx.Response(200, json=head | {"choices": [choice], "usage": usage})
+        return httpx2.Response(200, json=head | {"choices": [choice], "usage": usage})
 
 
 class FakeClock:

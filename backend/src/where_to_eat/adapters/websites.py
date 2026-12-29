@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from functools import lru_cache
 from urllib.parse import urljoin
 
-import httpx
+import httpx2
 from bs4 import BeautifulSoup, Tag
 from protego import Protego
 
@@ -44,10 +44,10 @@ def addresses_of(host: str) -> list[str]:
 
 
 class Websites:
-    def __init__(self, transport: httpx.BaseTransport | None = None, resolve: Resolve = addresses_of) -> None:
+    def __init__(self, transport: httpx2.BaseTransport | None = None, resolve: Resolve = addresses_of) -> None:
         self._resolve = resolve
         self._rules = lru_cache(maxsize=5000)(self._ask_rules)
-        self._http = httpx.Client(
+        self._http = httpx2.Client(
             transport=transport,
             follow_redirects=True,
             timeout=20,
@@ -58,15 +58,15 @@ class Websites:
     def open(self, url: str) -> Page | File:
         try:
             address, kind, body = self._download(url)
-        except httpx.HTTPStatusError as error:
+        except httpx2.HTTPStatusError as error:
             raise _bad_status(error) from error
         except socket.gaierror as error:
             raise (NoDomain if error.errno == socket.EAI_NONAME else SiteDown)(f"{url}: {error}") from error
-        except httpx.UnsupportedProtocol as error:
+        except httpx2.UnsupportedProtocol as error:
             raise WebsiteError(f"{url}: {error}") from error
-        except httpx.TransportError as error:
+        except httpx2.TransportError as error:
             raise SiteDown(f"{url}: {str(error) or type(error).__name__}") from error
-        except (httpx.HTTPError, httpx.InvalidURL, ValueError, OSError) as error:
+        except (httpx2.HTTPError, httpx2.InvalidURL, ValueError, OSError) as error:
             raise WebsiteError(f"{url}: {error}") from error
         return parse_page(body, address) if kind == "text/html" else File(kind, body)
 
@@ -83,13 +83,13 @@ class Websites:
                 kind = "application/pdf"
             return str(response.url), kind, bytes(body)
 
-    def _only_public(self, request: httpx.Request) -> None:
+    def _only_public(self, request: httpx2.Request) -> None:
         """Links come from the internet, so they must not lead into our own network."""
         for address in self._resolve(request.url.host):
             if not ipaddress.ip_address(address).is_global:
                 raise WebsiteError(f"Blocked address: {request.url}")
 
-    def _only_allowed(self, request: httpx.Request) -> None:
+    def _only_allowed(self, request: httpx2.Request) -> None:
         url = request.url
         if "robots" in request.extensions:  # also where robots.txt redirects to
             return
@@ -106,7 +106,7 @@ class Websites:
         return Protego.parse(text)
 
 
-def _bad_status(error: httpx.HTTPStatusError) -> WebsiteError:
+def _bad_status(error: httpx2.HTTPStatusError) -> WebsiteError:
     status = error.response.status_code
     message = f"{error.request.url}: {status}"
     if status in (404, 410):

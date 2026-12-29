@@ -1,4 +1,4 @@
-import httpx
+import httpx2
 import pytest
 
 from tests.fakes import FOOD
@@ -87,7 +87,7 @@ def test_bad_requests(world, body):
     ],
 )
 def test_errors_of_openrouter(world, status, message, expected):
-    world.ai.search = httpx.Response(status, json={"error": {"code": status, "message": message}})
+    world.ai.search = httpx2.Response(status, json={"error": {"code": status, "message": message}})
     response = world.api.post("/discover", json={"city": "Valencia", "dish": "soup"})
     assert response.status_code == expected and response.json()["error"]
 

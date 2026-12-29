@@ -2,10 +2,11 @@ import json
 import sqlite3
 import threading
 import time
+from contextlib import closing
 from pathlib import Path
 from uuid import uuid7
 
-import httpx
+import httpx2
 import psycopg
 import uvicorn
 from psycopg.rows import dict_row
@@ -39,6 +40,7 @@ class World:
 
     def close(self):
         if self.server:
+            self.client.close()
             self.server.should_exit = True
             self.thread.join(5)
         self.app.close()
@@ -53,7 +55,7 @@ class World:
             while not self.server.started:
                 time.sleep(0.01)
             [listener] = self.server.servers[0].sockets
-            self.client = httpx.Client(base_url=f"http://127.0.0.1:{listener.getsockname()[1]}", trust_env=False)
+            self.client = httpx2.Client(base_url=f"http://127.0.0.1:{listener.getsockname()[1]}", trust_env=False)
         return self.client
 
     def discover(self, dish="soup", city="Valencia"):
@@ -119,7 +121,7 @@ class World:
         """(name, lat) and more: websites, kind, town, status. The ID is "o1", "o2"..."""
         file, ours = self.folder / "overture.db", self.folder / "ours.csv"
         file.unlink(missing_ok=True)
-        with sqlite3.connect(file) as conn:
+        with closing(sqlite3.connect(file)) as conn, conn:
             conn.execute("CREATE TABLE places (id, name, city, address, lat, lng, websites, status, hierarchy)")
             for number, (name, lat, *rest) in enumerate(rows, 1):
                 more = dict(zip(("websites", "kind", "town", "status"), rest, strict=False))

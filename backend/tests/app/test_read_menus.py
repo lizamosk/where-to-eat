@@ -1,4 +1,4 @@
-import httpx
+import httpx2
 import pytest
 
 from tests.fakes import FOOD, NO_DOMAIN, SITE
@@ -41,7 +41,7 @@ def test_ai_limit_stops_the_others(world):
 def test_one_bad_restaurant_does_not_stop_the_others(world):
     world.web.pages = {"/bad": "<p>Bad 1,00</p>", "/good": FOOD}
     read = world.ai.read_lines
-    world.ai.read_menu = lambda parts: httpx.Response(400, json={"error": {}}) if "Bad" in parts[0] else read(parts)
+    world.ai.read_menu = lambda parts: httpx2.Response(400, json={"error": {}}) if "Bad" in parts[0] else read(parts)
     world.add("Bad", website=f"{SITE}/bad")
     world.add("Good", website=f"{SITE}/good", at=(39.5, 0))
     lines, totals = world.read_menus()

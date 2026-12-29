@@ -7,7 +7,7 @@ requires-python = ">=3.15"
 dependencies = [
     "beautifulsoup4~=4.15",
     "fastapi~=0.170",
-    "httpx~=0.29.0",
+    "httpx2~=2.18",
     "pillow~=13.0",
     "protego~=0.7",
     "psycopg[binary,pool]~=3.3",
@@ -109,7 +109,7 @@ name = "The domain and the use cases know no frameworks"
 type = "forbidden"
 allow_indirect_imports = true  # the use cases call the adapters
 source_modules = ["where_to_eat.domain", "where_to_eat.application"]
-forbidden_modules = ["httpx", "psycopg", "pydantic", "pydantic_ai", "fastapi", "bs4", "PIL", "pypdfium2", "sqlite3", "os", "socket"]
+forbidden_modules = ["httpx2", "psycopg", "pydantic", "pydantic_ai", "fastapi", "bs4", "PIL", "pypdfium2", "sqlite3", "os", "socket"]
 
 [[tool.importlinter.contracts]]
 name = "The domain only decides: no I/O, no clock, no chance, no log"
@@ -119,4 +119,4 @@ forbidden_modules = ["asyncio", "concurrent", "http", "io", "logging", "pathlib"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
+filterwarnings = ["error"]
