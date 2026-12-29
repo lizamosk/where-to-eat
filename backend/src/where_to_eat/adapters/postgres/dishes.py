@@ -150,8 +150,9 @@ class _Rules:
 
     def __init__(self, query: DishQuery) -> None:
         main = [_has(field, group) for group in query.main_groups for field in (self.ANYWHERE, self.IN_NAME)]
-        self.real = _every([*(_has(self.ANYWHERE, group) for group in query.groups), *main])
-        self.exact = _every(_has(self.IN_NAME, group[:1]) for group in query.groups)
+        required = (*query.groups, *query.cooking)
+        self.real = _every([*(_has(self.ANYWHERE, group) for group in required), *main])
+        self.exact = _every(_has(self.IN_NAME, group[:1]) for group in required)
         phrases = [phrase.replace("-", " ").split() for phrase in query.similar]
         self.alternative = _any(self._is_dish(words) for words in phrases if words)
         self.near = _has(self.ANYWHERE, query.wider) if query.wider else SQL("FALSE")

@@ -49,7 +49,8 @@ requests to Google.
 ## Search
 
 1. The AI turns the dish into words: "healthy chicken salad" → `chicken` + (`salad`, `bowl`, `poke`), and similar
-   dishes. Each process remembers the last 500.
+   dishes. Diets and cooking ("fried") are kept apart from food: a dish must have them too, but "fried rice" does not
+   suggest a restaurant called "Fried Chicken". Each process remembers the last 500.
 2. Postgres looks for the words in the saved menus of the city, without accents and endings: "jamon" finds "jamón", "ham"
    does not find "hamburger".
 

@@ -30,12 +30,13 @@ class DishQuery:
     main: str = ""  # first word of the group that is the kind of dish
     wider: Words = ()  # the family of each food that is not main
     diets: tuple[Words, ...] = ()
+    cooking: tuple[Words, ...] = ()  # how the food is prepared, like "fried"
     similar: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if not self.groups and not self.diets:  # no words would match every dish
+        if not self.groups and not self.diets and not self.cooking:  # no words would match every dish
             raise NotADish("This does not look like a dish")
-        if not all(self.groups) or not all(self.diets):
+        if not all(self.groups) or not all(self.diets) or not all(self.cooking):
             raise ValueError("an empty group of words")
 
     @property
@@ -44,22 +45,31 @@ class DishQuery:
 
     @classmethod
     def understood(
-        cls, typed: str, groups: Iterable[Words], main: str, wider: Words, diets: Iterable[Words], similar: Words
+        cls,
+        typed: str,
+        groups: Iterable[Words],
+        main: str,
+        diets: Iterable[Words],
+        cooking: Iterable[Words],
+        similar: Words,
     ) -> DishQuery:
         """The AI can put a diet in the wrong list, or forget it. Then we would offer food the user can't eat."""
-        groups = [group for group in groups if group]
+        cooking = tuple(group for group in cooking if group)
+        cooked = {plain(word) for group in cooking for word in group}  # it can also put these with the food
+        groups = [group for group in groups if group and plain(group[0]) not in cooked]
         wanted = [group for group in diets if group] + [group for group in groups if DIET.fullmatch(group[0])]
         for pattern, words in DIETS:
             if re.search(rf"\b({pattern})\b", typed, re.I) and not any(words[0] in map(plain, g) for g in wanted):
                 wanted = [group for group in wanted if not re.fullmatch(pattern, group[0], re.I)] + [words]
         food = tuple(group for group in groups if not DIET.fullmatch(group[0]))
-        return cls(food, main, wider, tuple(wanted), tuple(phrase for phrase in similar if phrase.strip())[:5])
+        similar = tuple(phrase for phrase in similar if phrase.strip())[:5]
+        return cls(food, main, diets=tuple(wanted), cooking=cooking, similar=similar)
 
     @property
     def restaurant_name_groups(self) -> tuple[Words, ...]:
         """A restaurant with one word of each in its name may serve the dish. "acai bowl": acai, a bowl can be anything."""
         food = tuple(group for group in self.groups if group not in self.main_groups) or self.main_groups
-        return (*food, *self.diets)
+        return (*food, *self.diets) or self.cooking  # "fried rice" is not "Fried Chicken"
 
 
 def plain(word: str) -> str:

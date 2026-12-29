@@ -1,6 +1,7 @@
 import asyncio
 import threading
 from collections.abc import Sequence
+from dataclasses import replace
 
 import httpx2
 from pydantic import BaseModel, Field
@@ -53,6 +54,10 @@ class SearchAnswer(BaseModel):
         description="Extra words, not in groups: the family of each food that is not main, and its other members"
     )
     diet: list[list[str]] = Field(description="Diets the user asked for, one group each. Empty if none")
+    cooking: list[list[str]] = Field(
+        description="How the user wants the food prepared, one group each: the user's word in English first, then other "
+        "names for the same way. Empty if not said"
+    )
     similar: list[str] = Field(description="Up to 5 similar dishes that keep the most important ingredient")
 
 
@@ -103,6 +108,8 @@ UNDERSTANDER_INSTRUCTIONS = (
     "Diets go only to diet, never to groups: 'vegan burger' -> groups [['burger', 'hamburger']], diet [['vegan', "
     "'plant based']]. 'gluten free pizza' or 'pizza without gluten' -> diet [['gluten free', 'celiac']]. "
     "'vegetarian' -> [['vegetarian', 'veggie', 'vegan']], but for 'vegan' never add vegetarian. "
+    "How the food is prepared goes only to cooking, never to groups: 'pulled beef' -> groups [['beef', 'veal']], "
+    "main 'beef', cooking [['pulled', 'shredded']]; 'fried rice' -> groups [['rice']], cooking [['fried']]. "
     "similar has up to 5 similar dishes that keep the most important ingredient the user named, those with it first: "
     "'salmon pancakes' -> ['salmon crepe', 'salmon blini', 'salmon waffle']. The kind of dish is last, without diet "
     "words. "
@@ -158,14 +165,15 @@ class Ai:
     def understand(self, dish: str) -> DishQuery:
         """Raises AiError, or NotADish."""
         answer = self._ask(self._search_agent, [dish])
-        return DishQuery.understood(
+        query = DishQuery.understood(
             dish,
             groups=map(tuple, answer.groups),
             main=answer.main,
-            wider=tuple(answer.wider),
             diets=map(tuple, answer.diet),
+            cooking=map(tuple, answer.cooking),
             similar=tuple(answer.similar),
         )
+        return replace(query, wider=tuple(answer.wider))
 
     def _read(self, prompt: list[Part], splits: int = MAX_SPLITS) -> MenuAnswer:
         """A very long menu does not fit in one answer: then in halves, at most 4 parts. A failed answer costs too."""

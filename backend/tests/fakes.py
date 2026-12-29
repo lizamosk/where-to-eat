@@ -78,7 +78,7 @@ class FakeAi(httpx2.AsyncBaseTransport):
         parts = [content] if isinstance(content, str) else [part.get("text") for part in content]
         if "restaurant menu" not in json.dumps(body["messages"][0]):
             self.searches.append(parts[0])
-            blank = {"groups": [], "main": "", "wider": [], "diet": [], "similar": []}
+            blank = {"groups": [], "main": "", "wider": [], "diet": [], "cooking": [], "similar": []}
             return self.reply(self.search if isinstance(self.search, httpx2.Response) else blank | self.search)
         self.menus.append(parts)
         if self.gate:
