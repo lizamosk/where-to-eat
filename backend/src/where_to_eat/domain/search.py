@@ -5,7 +5,6 @@ from enum import IntEnum
 from uuid import UUID
 
 from where_to_eat.domain.dish import Dish
-from where_to_eat.domain.errors import DomainError
 from where_to_eat.domain.geography import Address, Coordinates
 
 # How a diet can be typed, and the words a dish name must have then. Dish names are in English.
@@ -21,7 +20,7 @@ DIET = re.compile("|".join(pattern for pattern, _ in DIETS), re.I)
 type Words = tuple[str, ...]  # the user's own word, then its synonyms
 
 
-class NotADish(DomainError):
+class NotADish(Exception):
     pass
 
 

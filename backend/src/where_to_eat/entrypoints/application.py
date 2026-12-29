@@ -63,8 +63,9 @@ class Application:
     def import_places(self) -> ImportPlaces:
         return ImportPlaces(self.restaurants, self.cities)
 
-    def read_menus(self, report: Callable[[str], None]) -> ReadMenus:
-        return ReadMenus(self.restaurants, self.check_menus, self._clock, self._settings.max_workers, report)
+    @cached_property
+    def read_menus(self) -> ReadMenus:
+        return ReadMenus(self.restaurants, self.check_menus, self._clock, self._settings.max_workers)
 
     def close(self) -> None:
         self._pool.close()

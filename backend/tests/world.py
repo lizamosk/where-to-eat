@@ -1,14 +1,11 @@
 import json
 import sqlite3
-import threading
-import time
 from contextlib import closing
 from pathlib import Path
 from uuid import uuid7
 
-import httpx2
 import psycopg
-import uvicorn
+from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 from tests.fakes import FakeAi, FakeClock, FakeWeb
@@ -29,7 +26,7 @@ class World:
         self.database, self.folder = database, folder
         self.web, self.ai, self.clock = FakeWeb(), FakeAi(), FakeClock()
         self.app = self.pod()
-        self.server = None
+        self.api = TestClient(create_api(self.app))
 
     def pod(self):
         """One more application on the same database and the same outside world."""
@@ -39,24 +36,8 @@ class World:
         )
 
     def close(self):
-        if self.server:
-            self.client.close()
-            self.server.should_exit = True
-            self.thread.join(5)
+        self.api.close()
         self.app.close()
-
-    @property
-    def api(self):
-        if not self.server:
-            config = uvicorn.Config(create_api(self.app), host="127.0.0.1", port=0, log_level="warning")
-            self.server = uvicorn.Server(config)
-            self.thread = threading.Thread(target=self.server.run, daemon=True)
-            self.thread.start()
-            while not self.server.started:
-                time.sleep(0.01)
-            [listener] = self.server.servers[0].sockets
-            self.client = httpx2.Client(base_url=f"http://127.0.0.1:{listener.getsockname()[1]}", trust_env=False)
-        return self.client
 
     def discover(self, dish="soup", city="Valencia"):
         response = self.api.post("/discover", json={"dish": dish, "city": city})
@@ -114,7 +95,7 @@ class World:
     def read_menus(self, city="Valencia", limit=None):
         """The printed lines, and the totals."""
         lines = []
-        totals = self.app.read_menus(lines.append)(city and self.city(city), limit)
+        totals = self.app.read_menus(lines.append, city and self.city(city), limit)
         return lines, dict(totals)
 
     def import_places(self, *rows, corrections=None, source=SOURCE):

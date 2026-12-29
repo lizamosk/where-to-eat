@@ -5,13 +5,12 @@ from uuid import UUID, uuid7
 
 from where_to_eat.adapters.postgres.cities import Cities
 from where_to_eat.adapters.postgres.restaurants import DuplicateRestaurant, Known, Restaurants, StaleRestaurant
-from where_to_eat.domain.errors import DomainError
 from where_to_eat.domain.geography import City
 from where_to_eat.domain.listing import Listing
 from where_to_eat.domain.restaurant import Restaurant
 
 
-class CityNotSupported(DomainError):
+class CityNotSupported(Exception):
     pass
 
 

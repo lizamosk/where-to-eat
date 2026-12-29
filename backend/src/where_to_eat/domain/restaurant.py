@@ -1,11 +1,10 @@
-from collections.abc import Iterable, Sequence, Set
+from collections.abc import Iterable, Set
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import Enum, auto
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from where_to_eat.domain.errors import DomainError
 from where_to_eat.domain.geography import Address, City, Coordinates
 from where_to_eat.domain.listing import is_worth_reading
 from where_to_eat.domain.menu import FEW_DISHES, Menu
@@ -16,7 +15,7 @@ CHECK_AGAIN_AFTER = timedelta(days=90)
 GONE_AFTER = timedelta(days=1)  # without a domain. We could be without internet ourselves, so once is not enough
 
 
-class InvalidRestaurant(DomainError):
+class InvalidRestaurant(Exception):
     pass
 
 
@@ -132,13 +131,10 @@ class Restaurant:
         """The old one was of another restaurant, and so are its menus."""
         return replace(self.change_website(website), status=NeverChecked(), menus=())
 
-    def rename(self, name: str) -> Restaurant:
-        return replace(self, name=name)
-
     def with_name_from(self, menu_names: Iterable[str]) -> Restaurant:
         """Sources call some places just "Restaurant": take the name on a menu, if it says more."""
         better = next((name for name in menu_names if not is_generic(name)), None)
-        return self.rename(better) if better and is_generic(self.name) else self
+        return replace(self, name=better) if better and is_generic(self.name) else self
 
 
 def _without_menu(before: Status, problems: Set[Problem], now: datetime) -> Status:
@@ -152,23 +148,31 @@ def _without_menu(before: Status, problems: Set[Problem], now: datetime) -> Stat
     return NoMenu(now)
 
 
-def is_due(
-    status: Status,
-    *,
-    name: str,
-    kinds: Sequence[str] | None,  # None: no source says it
-    website: str | None,
-    dish_count: int,
-    has_old_reading: bool,
-    now: datetime,
-) -> bool:
-    if not dish_count and (website is None or kinds is None or not is_worth_reading(name, kinds)):
-        return False
-    match status:
-        case NeverChecked() | CheckFailed() | Unreachable():
-            return True
-        case Ready(checked_at, finder_version):
-            better_way = finder_version < FINDER_VERSION and dish_count < FEW_DISHES
-            return better_way or has_old_reading or now - checked_at >= CHECK_AGAIN_AFTER
-        case NoMenu(checked_at) | Blocked(checked_at) | WebsiteGone(checked_at):
-            return status.finder_version < FINDER_VERSION or now - checked_at >= CHECK_AGAIN_AFTER
+@dataclass(frozen=True, slots=True)
+class Summary:
+    """What decides if a restaurant must be checked, without loading its menus."""
+
+    id: UUID
+    name: str
+    website: str | None
+    status: Status
+    kinds: tuple[str, ...] | None  # None: no source says it
+    dish_count: int
+    has_old_reading: bool
+
+    @property
+    def waiting_since(self) -> datetime:
+        return datetime.min.replace(tzinfo=UTC) if isinstance(self.status, NeverChecked) else self.status.checked_at
+
+    def is_due(self, now: datetime) -> bool:
+        worth_reading = self.website is not None and self.kinds is not None and is_worth_reading(self.name, self.kinds)
+        if not self.dish_count and not worth_reading:
+            return False
+        match self.status:
+            case NeverChecked() | CheckFailed() | Unreachable():
+                return True
+            case Ready(checked_at, finder_version):
+                better_way = finder_version < FINDER_VERSION and self.dish_count < FEW_DISHES
+                return better_way or self.has_old_reading or now - checked_at >= CHECK_AGAIN_AFTER
+            case NoMenu(checked_at, version) | Blocked(checked_at, version) | WebsiteGone(checked_at, _, version):
+                return version < FINDER_VERSION or now - checked_at >= CHECK_AGAIN_AFTER

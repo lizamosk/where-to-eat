@@ -92,7 +92,7 @@ class MenuCheck:
         for menu in self.restaurant.menus:
             if menu.page_hash == page_hash and menu.is_current:
                 return MenuFound(replace(menu, url=url))
-        return NotAMenu(page_hash) if page_hash in self.pages_without_menu else None
+        return None
 
     def with_problem(self, problem: Problem | None) -> MenuCheck:
         return replace(self, problems=self.problems | {problem}) if problem else self

@@ -43,9 +43,12 @@ jobs:
       - name: Architecture (import-linter)
         if: ${{ !cancelled() }}
         run: uv run lint-imports
-      - name: Tests (pytest)
+      - name: Unused code (vulture)
         if: ${{ !cancelled() }}
-        run: uv run pytest -q
+        run: uv run vulture
+      - name: Tests and coverage (pytest)
+        if: ${{ !cancelled() }}
+        run: uv run pytest -q --cov
       - name: Merged migrations are not changed
         if: ${{ !cancelled() }}
         run: git diff --exit-code --diff-filter=a HEAD^1 -- migrations

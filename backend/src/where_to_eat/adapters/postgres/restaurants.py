@@ -16,6 +16,7 @@ from where_to_eat.domain.dish import Dish
 from where_to_eat.domain.geography import City, Coordinates
 from where_to_eat.domain.listing import Listing
 from where_to_eat.domain.menu import READER_VERSION, Menu
+from where_to_eat.domain.menu_check import MenuFound
 from where_to_eat.domain.names import letters
 from where_to_eat.domain.restaurant import (
     Blocked,
@@ -25,6 +26,7 @@ from where_to_eat.domain.restaurant import (
     Ready,
     Restaurant,
     Status,
+    Summary,
     Unreachable,
     WebsiteGone,
 )
@@ -40,23 +42,6 @@ class StaleRestaurant(Exception):
 
 class DuplicateRestaurant(Exception):
     pass
-
-
-@dataclass(frozen=True, slots=True)
-class Copy:
-    menu: Menu
-    restaurant_name: str
-
-
-@dataclass(frozen=True, slots=True)
-class Summary:
-    id: UUID
-    name: str
-    website: str | None
-    status: Status
-    kinds: tuple[str, ...] | None  # None: no source says it
-    dish_count: int
-    has_old_reading: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -246,7 +231,7 @@ class Restaurants:
         street = restaurant.address.street if restaurant.address else None
         return Branch(restaurant.name, restaurant.city.name, street, tuple(cities), tuple(streets))
 
-    def find_copy(self, page_hash: str, url: str, *, not_of: UUID, read_after: datetime) -> Copy | None:
+    def find_copy(self, page_hash: str, url: str, *, not_of: UUID, read_after: datetime) -> MenuFound | None:
         """The same menu, or of the same address if it was read lately: some pages change on every load."""
         with self._pool.connection() as conn:
             row = (
@@ -261,7 +246,7 @@ class Restaurants:
             )
             if not row:
                 return None
-            return Copy(row.menu(_dishes(conn, [row.id])[row.id]), row.restaurant_name)
+            return MenuFound(row.menu(_dishes(conn, [row.id])[row.id]), row.restaurant_name)
 
     def is_page_without_menu(self, page_hash: str, city: City) -> bool:
         """Only in the same city: a menu in foreign money is one too, and that depends on the country."""

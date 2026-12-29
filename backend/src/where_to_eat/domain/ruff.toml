@@ -7,6 +7,8 @@ extend-select = ["PTH123"]  # open()
 [lint.flake8-tidy-imports.banned-api]
 "typing.Any".msg = "Give it a type"
 "typing.cast".msg = "Parse it into a type"
+"typing.Protocol".msg = "Call the class directly: an interface needs a second implementation first"
+"abc".msg = "Call the class directly: an interface needs a second implementation first"
 "datetime.datetime.now".msg = "The domain gets the time as an argument"
 "datetime.datetime.today".msg = "The domain gets the time as an argument"
 "datetime.date.today".msg = "The domain gets the time as an argument"

@@ -314,7 +314,7 @@ function DishItem({ row: { dish, place }, located, heading = "h2", index, count 
 
 function Price({ dish }: { dish: Row["dish"] }) {
   const base = { width: 78, height: 78, display: "grid", placeItems: "center", textAlign: "center" };
-  if (dish.price == null)
+  if (dish.price_cents == null)
     return (
       <Box sx={{ ...base, border: "2px dashed", borderColor: "text.secondary", borderRadius: "50%", color: "text.secondary", fontSize: 14, fontWeight: 700, lineHeight: 1.05 }}>
         No
@@ -322,7 +322,7 @@ function Price({ dish }: { dish: Row["dish"] }) {
         price
       </Box>
     );
-  const text = formatPrice(dish.price, dish.currency);
+  const text = formatPrice(dish.price_cents, dish.currency);
   return (
     <Box sx={{ ...base, background: "url(/price-pan.svg) center / contain no-repeat", fontFamily: "var(--font-display)", fontSize: text.length > 7 ? 11 : text.length > 5 ? 14 : 16, whiteSpace: "nowrap" }}>
       {text}

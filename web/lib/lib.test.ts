@@ -5,7 +5,7 @@ import { type Answer, type Dish, discover, excludeRows, formatDistance, formatPr
 import { readStored, remember, update } from "./storage";
 
 const dish = (name: string, match: Dish["match"], more: Partial<Dish> = {}): Dish => ({
-  ...{ name, name_original: name, match, ingredients: [], price: null, currency: null, allergens: null, diets: null },
+  ...{ name, name_original: name, match, ingredients: [], price_cents: null, currency: null, allergens: null, diets: null },
   ...more,
 });
 const place = (name: string, dishes: Dish[], more: Partial<Place> = {}): Place => ({
@@ -73,10 +73,10 @@ test("joins words", () => {
 });
 
 test("prices and distances", () => {
-  expect(formatPrice(5.5, "EUR")).toBe("€5.50");
-  expect(formatPrice(12, "EUR")).toBe("€12");
-  expect(formatPrice(5.5, null)).toBe("5.5");
-  expect(formatPrice(5.5, "euro")).toBe("5.5");
+  expect(formatPrice(550, "EUR")).toBe("€5.50");
+  expect(formatPrice(1200, "EUR")).toBe("€12");
+  expect(formatPrice(550, null)).toBe("5.5");
+  expect(formatPrice(550, "euro")).toBe("5.5");
   expect([3, 347, 999, 1240, 152_300].map(formatDistance)).toEqual(["10 m", "350 m", "1.0 km", "1.2 km", "152 km"]);
 });
 

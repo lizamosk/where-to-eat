@@ -14,6 +14,7 @@ from where_to_eat.domain.reading import ClaimedDish, Reading
 from where_to_eat.domain.search import DishQuery
 
 MAX_SPLITS = 2
+MAX_TEXT = 100_000  # shortcut: cuts very long pages, split them if dishes are missing
 
 type Part = str | BinaryContent
 
@@ -136,7 +137,7 @@ class Ai:
     def read_menu(self, text: str, pictures: Sequence[bytes]) -> Reading:
         """Raises AiError."""
         images = [BinaryContent(data=picture, media_type="image/jpeg") for picture in pictures]
-        answer = self._read([*([text] if text else []), *images])
+        answer = self._read([*([text[:MAX_TEXT]] if text else []), *images])
         return Reading(
             dishes=tuple(
                 ClaimedDish(

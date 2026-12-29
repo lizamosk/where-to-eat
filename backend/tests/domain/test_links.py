@@ -8,7 +8,6 @@ from where_to_eat.domain.branches import Branch
 from where_to_eat.domain.page import (
     Candidate,
     File,
-    branch_link,
     is_side_menu,
     menu_links,
     parents,
@@ -172,7 +171,7 @@ GROUP = "https://group.example"
     ],
 )
 def test_site_of_several_restaurants(html, url, name, expected):
-    assert branch_link(page(html, url), name) == expected
+    assert Branch(name, "Valencia").own_page(page(html, url)) == expected
 
 
 def test_parents():

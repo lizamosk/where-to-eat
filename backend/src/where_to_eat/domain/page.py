@@ -124,19 +124,6 @@ def menu_links(page: Page) -> list[str]:
     return sorted(scores, key=lambda url: (is_side_menu(url), -scores[url]))
 
 
-def branch_link(page: Page, name: str) -> str | None:
-
-    def address(url: str) -> tuple[str, str]:
-        return urlsplit(url).netloc.removeprefix("www."), urlsplit(url).path.rstrip("/")
-
-    for link in page.links:
-        same_site = address(link.url)[0] == address(page.url)[0] and address(link.url) != address(page.url)
-        texts = (path_of(link.url), link.text)
-        if same_site and letters(name) and any(letters(name) in letters(text) for text in texts):
-            return link.url
-    return None
-
-
 def menu_files(page: Page) -> list[str]:
     """PDFs and pictures, names like "menu" first. Nothing if the page text already has prices."""
     if len(PRICE.findall(page.text)) >= 5:

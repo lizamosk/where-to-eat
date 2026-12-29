@@ -2,11 +2,11 @@
 
 from collections.abc import Sequence, Set
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
-from where_to_eat.domain.names import long_words, words
+from where_to_eat.domain.names import letters, long_words, words
 from where_to_eat.domain.page import (
     Page,
-    is_not_a_menu_link,
     is_side_menu,
     is_translation,
     menu_links,
@@ -43,6 +43,19 @@ class Branch:
         kept = [url for url in links if url not in skip] or links
         return sorted(kept, key=lambda url: not self.names_our_city(url))
 
+    def own_page(self, page: Page) -> str | None:
+        """The link to our branch on the website of a chain."""
+
+        def address(url: str) -> tuple[str, str]:
+            return urlsplit(url).netloc.removeprefix("www."), urlsplit(url).path.rstrip("/")
+
+        name = letters(self.name)
+        for link in page.links:
+            same_site = address(link.url)[0] == address(page.url)[0] and address(link.url) != address(page.url)
+            if same_site and name and any(name in letters(text) for text in (path_of(link.url), link.text)):
+                return link.url
+        return None
+
     def menus_on(self, page: Page) -> list[str]:
         """Links to all menus: each once, not in every language. Side menus only if there is nothing else."""
         links = menu_links(page)
@@ -58,7 +71,7 @@ class Branch:
         seen = {url.rstrip("/") for url in tried}
         result: list[str] = []
         for url in self.own_links(list(dict.fromkeys(links))):
-            if url.rstrip("/") in seen or is_side_menu(url) or is_not_a_menu_link(url):
+            if url.rstrip("/") in seen or is_side_menu(url):
                 continue
             # In Valencia /carta/valencia is our branch, not /carta in the Valencian language
             if is_translation(url, result) or (is_translation(url, tried) and not self.names_our_city(url)):

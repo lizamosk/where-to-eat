@@ -36,7 +36,7 @@ def run(arguments: argparse.Namespace, application: Application) -> int:
     if arguments.city and not city:
         print(f"We don't have the city {arguments.city}", file=sys.stderr)
         return 2
-    totals = application.read_menus(lambda line: print(line, flush=True))(city, arguments.limit)
+    totals = application.read_menus(lambda line: print(line, flush=True), city, arguments.limit)
     print(", ".join(f"{count} {result}" for result, count in totals.most_common()) or "nothing to read")
     return 1 if totals["failed"] else 0
 

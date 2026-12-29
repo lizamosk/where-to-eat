@@ -4,13 +4,12 @@ from functools import lru_cache
 from where_to_eat.adapters.ai import Ai
 from where_to_eat.adapters.postgres.cities import Cities
 from where_to_eat.adapters.postgres.dishes import DishIndex
-from where_to_eat.domain.errors import DomainError
 from where_to_eat.domain.search import DishQuery, Place, PlaceWithDishes, best_first
 
 MAX_MAYBE = 30
 
 
-class UnknownCity(DomainError):
+class UnknownCity(Exception):
     pass
 
 

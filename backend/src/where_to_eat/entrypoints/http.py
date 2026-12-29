@@ -37,7 +37,7 @@ class DishAnswer(BaseModel):
     name: str
     name_original: str
     ingredients: list[str]
-    price: float | None
+    price_cents: int | None
     currency: str | None
     allergens: list[Allergen] | None  # null: not checked
     diets: list[Diet] | None
@@ -50,7 +50,7 @@ class DishAnswer(BaseModel):
             name=dish.name,
             name_original=dish.original_name,
             ingredients=list(dish.ingredients),
-            price=dish.price.cents / 100 if dish.price else None,
+            price_cents=dish.price.cents if dish.price else None,
             currency=dish.price.currency if dish.price else None,
             allergens=None if dish.allergens is None else [one for one in Allergen if one in dish.allergens],
             diets=None if dish.diets is None else [one for one in Diet if one in dish.diets],

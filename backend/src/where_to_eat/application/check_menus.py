@@ -3,7 +3,8 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime
+from functools import partial
 from uuid import UUID, uuid7
 
 from where_to_eat.adapters.ai import Ai, AiLimitReached
@@ -12,7 +13,7 @@ from where_to_eat.adapters.postgres.locks import Locks
 from where_to_eat.adapters.postgres.restaurants import DuplicateRestaurant, Restaurants, StaleRestaurant
 from where_to_eat.adapters.websites import NoDomain, NotAllowed, PageMissing, SiteDown, WebsiteError, Websites
 from where_to_eat.domain.branches import Branch
-from where_to_eat.domain.menu import READER_VERSION, Menu
+from where_to_eat.domain.menu import TRUST_ADDRESS_FOR, Menu
 from where_to_eat.domain.menu_check import (
     Answer,
     MenuCheck,
@@ -25,7 +26,6 @@ from where_to_eat.domain.page import (
     Candidate,
     File,
     Page,
-    branch_link,
     menu_files,
     menu_links,
     parents,
@@ -33,8 +33,6 @@ from where_to_eat.domain.page import (
 from where_to_eat.domain.restaurant import Problem, Restaurant
 
 log = logging.getLogger(__name__)
-MAX_TEXT = 100_000  # shortcut: cuts very long pages, split them if dishes are missing
-TRUST_ADDRESS_FOR = timedelta(days=1)  # or branches would copy old dishes from each other forever
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +120,7 @@ class CheckMenus:
             return [[url]]
         if links := branch.menus_on(page):
             return [links, [page.url]]
-        if ours := branch_link(page, branch.name):
+        if ours := branch.own_page(page):
             try:
                 our_page = self._websites.open(ours)
             except SiteDown:
@@ -160,21 +158,20 @@ class CheckMenus:
             check, answers, to_read = self._open_pages(threads, urls, check)
             readings = _in_threads(threads, lambda page: self._ask_ai(page, check), to_read)
         for page, answer in zip(to_read, readings, strict=True):
-            answers[page.url] = self._explained(page.url, answer, check)
-        return check.learn(urls, answers)
+            answers[page.url] = answer
+        return check.learn(urls, {url: self._explained(url, answer, check) for url, answer in answers.items()})
 
     def _open_pages(
         self, threads: ThreadPoolExecutor, urls: Sequence[str], check: MenuCheck
-    ) -> tuple[MenuCheck, dict[str, Answer], list[_ToRead]]:
+    ) -> tuple[MenuCheck, dict[str, Answer | Exception], list[_ToRead]]:
         opened = _in_threads(threads, self._open, urls)
         if not all(isinstance(page, Exception) for page in opened):  # none opened: the site is down
             for i, page in enumerate(opened):
                 if isinstance(page, SiteDown):  # again, alone: it can be slow
-                    [opened[i]] = _in_threads(threads, self._open, urls[i : i + 1])
-        answers: dict[str, Answer] = {}
-        for url, page in zip(urls, opened, strict=True):
-            if isinstance(page, Exception):
-                answers[url] = self._explained(url, page, check)
+                    opened[i] = _attempt(self._open, urls[i])
+        answers: dict[str, Answer | Exception] = {
+            url: page for url, page in zip(urls, opened, strict=True) if isinstance(page, Exception)
+        }
         check, new = check.with_pages(urls, [page for page in opened if isinstance(page, Candidate)])
         # Menus are sorted by ID, so in the order of the links
         pages = [(page, page_hash, uuid7()) for page_hash, page in new.items()]
@@ -185,7 +182,7 @@ class CheckMenus:
             if isinstance(result, _ToRead):
                 to_read.append(result)
             else:
-                answers[page.url] = self._explained(page.url, result, check)
+                answers[page.url] = result
         return check, answers, to_read
 
     def _open(self, url: str) -> Candidate:
@@ -213,7 +210,7 @@ class CheckMenus:
             return NotAMenu(page_hash)
         lately = self._clock() - TRUST_ADDRESS_FOR
         if copy := self._restaurants.find_copy(page_hash, page.url, not_of=restaurant.id, read_after=lately):
-            menu = replace(copy.menu, id=menu_id, url=page.url, page_hash=page_hash, reader_version=READER_VERSION)
+            menu = replace(copy.menu, id=menu_id, url=page.url, page_hash=page_hash)
             return check.answer(menu, copy.restaurant_name)
         pictures = as_pictures(page.files)
         if not page.text and not pictures:
@@ -221,7 +218,7 @@ class CheckMenus:
         return _ToRead(page.url, page_hash, menu_id, page.text, pictures)
 
     def _ask_ai(self, page: _ToRead, check: MenuCheck) -> Answer:
-        reading = self._reader.read_menu(page.text[:MAX_TEXT], page.pictures)
+        reading = self._reader.read_menu(page.text, page.pictures)
         dishes = reading.believed_dishes(None if page.pictures else page.text)
         if not dishes:
             return NotAMenu(page.page_hash)
@@ -244,12 +241,12 @@ def _problem(error: WebsiteError) -> Problem | None:
     return Problem.DOWN if isinstance(error, SiteDown) else None
 
 
+def _attempt[T, R](work: Callable[[T], R], item: T) -> R | Exception:
+    try:
+        return work(item)
+    except Exception as error:  # the caller decides which pages can fail
+        return error
+
+
 def _in_threads[T, R](threads: ThreadPoolExecutor, work: Callable[[T], R], items: Sequence[T]) -> list[R | Exception]:
-
-    def attempt(item: T) -> R | Exception:
-        try:
-            return work(item)
-        except Exception as error:  # the caller decides which pages can fail
-            return error
-
-    return list(threads.map(attempt, items))
+    return list(threads.map(partial(_attempt, work), items))

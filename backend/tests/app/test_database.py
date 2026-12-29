@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 from psycopg.errors import CheckViolation, NotNullViolation
 
@@ -83,9 +85,9 @@ def test_every_status_comes_back(world):
 def test_late_save_is_refused(world):
     cafe = world.add()
     mine, theirs = world.get(cafe), world.get(cafe)
-    world.app.restaurants.save(theirs.rename("Theirs"))
+    world.app.restaurants.save(replace(theirs, name="Theirs"))
     with pytest.raises(StaleRestaurant):
-        world.app.restaurants.save(mine.rename("Mine"))
+        world.app.restaurants.save(replace(mine, name="Mine"))
     assert world.get(cafe).name == "Theirs"
 
 
@@ -94,5 +96,5 @@ def test_refused_save_changes_nothing(world):
     cafe = world.add_with_menu("Cafe A", "Soup")
     before = world.get(cafe)
     with pytest.raises(DuplicateRestaurant):
-        world.app.restaurants.save(before.rename("NEXT"))
+        world.app.restaurants.save(replace(before, name="NEXT"))
     assert world.get(cafe) == before

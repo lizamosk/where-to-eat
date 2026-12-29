@@ -80,16 +80,16 @@ export const dishCount = (count: number) => `${count} ${count === 1 ? "dish" : "
 /** "gluten, milk and nuts" */
 export const joinWords = (words: string[]) => new Intl.ListFormat("en-GB").format(words);
 
-export function formatPrice(price: number, currency: string | null) {
+export function formatPrice(cents: number, currency: string | null) {
   try {
     return new Intl.NumberFormat("en", {
       style: "currency",
       currency: currency ?? "",
       currencyDisplay: "narrowSymbol",
       trailingZeroDisplay: "stripIfInteger",
-    }).format(price);
+    }).format(cents / 100);
   } catch {
-    return String(price); // AI reads the currency from the menu, so it can be missing or wrong
+    return String(cents / 100); // AI reads the currency from the menu, so it can be missing or wrong
   }
 }
 

@@ -3,8 +3,6 @@ from collections.abc import Set
 from dataclasses import dataclass
 from enum import StrEnum
 
-from where_to_eat.domain.errors import DomainError
-
 CURRENCY = re.compile(r"[A-Z]{3}")
 MAX_CENTS = 100_000_000
 
@@ -46,11 +44,11 @@ RULED_OUT_BY: dict[Diet, frozenset[Allergen]] = {
 }
 
 
-class InvalidMoney(DomainError):
+class InvalidMoney(Exception):
     pass
 
 
-class InvalidDish(DomainError):
+class InvalidDish(Exception):
     pass
 
 

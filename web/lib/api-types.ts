@@ -92,8 +92,8 @@ export interface components {
             name_original: string;
             /** Ingredients */
             ingredients: string[];
-            /** Price */
-            price: number | null;
+            /** Price Cents */
+            price_cents: number | null;
             /** Currency */
             currency: string | null;
             /** Allergens */

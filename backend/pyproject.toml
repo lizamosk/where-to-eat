@@ -29,9 +29,11 @@ dev = [
     "import-linter~=2.18",
     "mypy~=2.5",
     "pytest~=9.2",
+    "pytest-cov~=7.0",
     "pytest-github-actions-annotate-failures~=0.4",
     "ruff",
     "testcontainers~=4.16",
+    "vulture~=2.16",
 ]
 
 [build-system]
@@ -45,9 +47,16 @@ packages = ["src/where_to_eat"]
 line-length = 120
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "B", "C4", "C90", "ERA", "UP", "SIM", "ANN", "BLE", "DTZ", "PGH", "PLC0415", "RUF", "S", "T20", "TID", "TRY"]
+select = [
+    "E", "W", "F", "I", "A", "ANN", "ARG", "ASYNC", "B", "BLE", "C4", "C90", "DTZ", "ERA", "FBT", "FURB", "N", "PERF", "PGH", "PIE",
+    "PL", "PT", "PTH", "RET", "RSE", "RUF", "S", "SIM", "SLF", "T20", "TID", "TRY", "UP",
+]
 ignore = [
     "E501",    # line length is the formatter's job
+    "FURB167",
+    "N818",     # our errors are named after what went wrong: SiteDown
+    "PLR0911",  # one return per case of a match is clear
+    "PLR2004",
     "TRY003",  # messages belong to the error
     "TRY300",
     "TRY301",
@@ -60,17 +69,24 @@ ignore = [
 [tool.ruff.lint.mccabe]
 max-complexity = 10
 
+[tool.ruff.lint.pylint]
+max-args = 6
+max-positional-args = 6
+max-statements = 30
+
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "typing.Any".msg = "Give it a type"
 "typing.cast".msg = "Parse it into a type"
+"typing.Protocol".msg = "Call the class directly: an interface needs a second implementation first"
+"abc".msg = "Call the class directly: an interface needs a second implementation first"
 "unittest.mock".msg = "Fake the outside world, not our code"
 "os.environ".msg = "Only entrypoints read the environment"
 
 [tool.ruff.lint.per-file-ignores]
 "src/where_to_eat/entrypoints/jobs.py" = ["T201"]
-"src/where_to_eat/adapters/overture_download.py" = ["ANN401", "TID251", "E402", "S608"]  # the library has no types
+"src/where_to_eat/adapters/overture_download.py" = ["ANN401", "TID251", "E402", "PTH", "S608"]  # the library has no types
 "src/where_to_eat/application/*" = ["BLE001"]  # one restaurant or page must not stop the others
-"tests/*" = ["S", "ANN"]
+"tests/*" = ["ANN", "ARG005", "PLR0915", "PLW1510", "PT018", "S"]
 "tests/conftest.py" = ["TID251"]
 
 [tool.mypy]
@@ -120,3 +136,21 @@ forbidden_modules = ["asyncio", "concurrent", "http", "io", "logging", "pathlib"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 filterwarnings = ["error"]
+
+[tool.vulture]  # finds code that only tests call, or nobody
+paths = ["src"]
+ignore_decorators = ["@api.*"]
+ignore_names = [
+    "serve", "maps_url", "postcode", "row_factory",  # used by uvicorn, the website, the database and sqlite
+    "NUTS", "PEANUTS", "SOY", "SESAME", "MUSTARD", "CELERY", "LUPIN", "SULPHITES",  # the AI answers with them
+]
+
+[tool.coverage.run]
+branch = true
+source = ["where_to_eat"]
+omit = ["*/overture_download.py"]  # only talks to the internet
+
+[tool.coverage.report]
+fail_under = 96
+skip_covered = true
+show_missing = true

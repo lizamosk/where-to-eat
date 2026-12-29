@@ -1,10 +1,8 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from where_to_eat.domain.errors import DomainError
 
-
-class InvalidCoordinates(DomainError):
+class InvalidCoordinates(Exception):
     pass
 
 

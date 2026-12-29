@@ -23,7 +23,7 @@ def test_from_the_website_to_the_answer(world):
             "name": "Sopa",
             "name_original": "Sopa",
             "ingredients": [],
-            "price": 5.5,
+            "price_cents": 550,
             "currency": "EUR",
             "allergens": [],
             "diets": [],
@@ -204,5 +204,5 @@ def test_only_this_city(world):
 
 def test_prices(world):
     world.add_with_menu("Cafe A", Dish("Soup", "x", price=Money(999, "SEK")), Dish("Cold soup", "x"))
-    dishes = {dish["name"]: (dish["price"], dish["currency"]) for dish in world.discover()["places"][0]["dishes"]}
-    assert dishes == {"Soup": (9.99, "SEK"), "Cold soup": (None, None)}
+    dishes = {dish["name"]: (dish["price_cents"], dish["currency"]) for dish in world.discover()["places"][0]["dishes"]}
+    assert dishes == {"Soup": (999, "SEK"), "Cold soup": (None, None)}

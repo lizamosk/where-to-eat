@@ -57,17 +57,6 @@ def dish_values(menu_id: UUID, dish: Dish) -> DishValues:
     )
 
 
-@dataclass(frozen=True, slots=True)
-class PlaceRow:
-    name: str
-    lat: float
-    lng: float
-    address: dict[str, str | None] | None
-
-    def place(self) -> Place:
-        return Place(self.name, Coordinates(self.lat, self.lng), address_of(self.address))
-
-
 def address_of(parts: dict[str, str | None] | None) -> Address | None:
     if parts is None:
         return None
@@ -105,14 +94,14 @@ class DishIndex:
     def places_by_name(self, query: DishQuery, city: City, limit: int) -> list[Place]:
         """Those whose menu we have not read."""
         named = _every(_has(SQL("to_tsvector('food', r.name)"), words) for words in query.restaurant_name_groups)
-        with self._pool.connection() as conn, conn.cursor(row_factory=class_row(PlaceRow)) as cursor:
-            cursor.execute(
+        with self._pool.connection() as conn:
+            rows = conn.execute(
                 SQL(
                     "SELECT name, lat, lng, address FROM restaurants r WHERE city_id = {city} AND {named} "
                     "AND NOT EXISTS (SELECT 1 FROM menus m WHERE m.restaurant_id = r.id) ORDER BY name, id LIMIT {limit}"
                 ).format(city=city.id, named=named, limit=limit)
             )
-            return [row.place() for row in cursor]
+            return [Place(name, Coordinates(lat, lng), address_of(address)) for name, lat, lng, address in rows]
 
     def find_dishes(self, query: DishQuery, city: City) -> list[PlaceWithDishes]:
         rules = _Rules(query)

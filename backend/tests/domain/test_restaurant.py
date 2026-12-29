@@ -16,9 +16,9 @@ from where_to_eat.domain.restaurant import (
     Problem,
     Ready,
     Restaurant,
+    Summary,
     Unreachable,
     WebsiteGone,
-    is_due,
 )
 
 NOW = datetime(2026, 12, 29, tzinfo=UTC)
@@ -97,6 +97,11 @@ def test_another_website():
 OLD = NOW - timedelta(days=90)
 
 
+def is_due(status, **more):
+    known = {"name": "Cafe", "website": "https://a.example", "kinds": ("restaurant",), "has_old_reading": False}
+    return Summary(id=uuid7(), status=status, **known | more).is_due(NOW)
+
+
 @pytest.mark.parametrize(
     ("status", "dish_count", "expected"),
     [
@@ -113,13 +118,12 @@ OLD = NOW - timedelta(days=90)
     ],
 )
 def test_when_to_check(status, dish_count, expected):
-    known = {"name": "Cafe", "kinds": ["restaurant"], "dish_count": dish_count, "has_old_reading": False, "now": NOW}
-    assert is_due(status, website="https://a.example", **known) == expected
-    assert is_due(status, website=None, **known) == (expected and dish_count > 0)
+    assert is_due(status, dish_count=dish_count) == expected
+    assert is_due(status, dish_count=dish_count, website=None) == (expected and dish_count > 0)
 
 
 def test_old_reading_is_due():
-    assert is_due(Ready(NOW), name="Cafe", kinds=None, website=None, dish_count=9, has_old_reading=True, now=NOW)
+    assert is_due(Ready(NOW), kinds=None, website=None, dish_count=9, has_old_reading=True)
 
 
 @pytest.mark.parametrize(
@@ -133,5 +137,4 @@ def test_old_reading_is_due():
     ],
 )
 def test_only_places_worth_reading_are_due(name, kinds, dish_count, expected):
-    known = {"website": "https://a.example", "dish_count": dish_count, "has_old_reading": True, "now": NOW}
-    assert is_due(NeverChecked(), name=name, kinds=kinds, **known) == expected
+    assert is_due(NeverChecked(), name=name, kinds=kinds, dish_count=dish_count, has_old_reading=True) == expected

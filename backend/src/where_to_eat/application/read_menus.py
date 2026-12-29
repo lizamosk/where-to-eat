@@ -2,11 +2,11 @@ import logging
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import datetime
 from threading import Event
 
 from where_to_eat.adapters.ai import AiLimitReached
-from where_to_eat.adapters.postgres.restaurants import Restaurants, Summary
+from where_to_eat.adapters.postgres.restaurants import Restaurants
 from where_to_eat.application.check_menus import Checked, CheckMenus
 from where_to_eat.domain.geography import City
 from where_to_eat.domain.menu_check import Outcome
@@ -16,10 +16,9 @@ from where_to_eat.domain.restaurant import (
     NeverChecked,
     NoMenu,
     Ready,
-    Status,
+    Summary,
     Unreachable,
     WebsiteGone,
-    is_due,
 )
 
 log = logging.getLogger(__name__)
@@ -33,15 +32,15 @@ class ReadMenus:
         check: CheckMenus,
         clock: Callable[[], datetime],
         workers: int,
-        report: Callable[[str], None],
     ) -> None:
         self._restaurants = restaurants
         self._check = check
         self._clock = clock
         self._workers = workers
-        self._report = report
 
-    def __call__(self, city: City | None = None, limit: int | None = None) -> Counter[str]:
+    def __call__(
+        self, report: Callable[[str], None], city: City | None = None, limit: int | None = None
+    ) -> Counter[str]:
         limit_used = Event()
 
         def read(summary: Summary) -> str:
@@ -54,7 +53,7 @@ class ReadMenus:
                     limit_used.set()
                 log.debug("%s", summary.name, exc_info=True)
                 result, line = "failed", f"error: {str(error) or type(error).__name__}"
-            self._report(f"{summary.name}: {line}")
+            report(f"{summary.name}: {line}")
             return result
 
         with ThreadPoolExecutor(self._workers) as pool:
@@ -62,28 +61,8 @@ class ReadMenus:
 
     def _due(self, city: City | None) -> list[Summary]:
         now = self._clock()
-        due = [
-            one
-            for one in self._restaurants.summaries(city)
-            if is_due(
-                one.status,
-                name=one.name,
-                kinds=one.kinds,
-                website=one.website,
-                dish_count=one.dish_count,
-                has_old_reading=one.has_old_reading,
-                now=now,
-            )
-        ]
-        return sorted(due, key=lambda one: (_checked_at(one.status), one.id))
-
-
-def _checked_at(status: Status) -> datetime:
-    match status:
-        case NeverChecked():
-            return datetime.min.replace(tzinfo=UTC)
-        case _:
-            return status.checked_at
+        due = [one for one in self._restaurants.summaries(city) if one.is_due(now)]
+        return sorted(due, key=lambda one: (one.waiting_since, one.id))
 
 
 def _describe(checked: Checked) -> tuple[str, str]:

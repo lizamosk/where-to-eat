@@ -175,16 +175,16 @@
             "type": "array",
             "title": "Ingredients"
           },
-          "price": {
+          "price_cents": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Price"
+            "title": "Price Cents"
           },
           "currency": {
             "anyOf": [
@@ -242,7 +242,7 @@
           "name",
           "name_original",
           "ingredients",
-          "price",
+          "price_cents",
           "currency",
           "allergens",
           "diets",

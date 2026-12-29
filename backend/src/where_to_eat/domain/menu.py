@@ -1,13 +1,14 @@
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from uuid import UUID
 
 from where_to_eat.domain.dish import Dish
-from where_to_eat.domain.errors import DomainError
 from where_to_eat.domain.names import letters
 
 READER_VERSION = 2  # raise it after changing the AI model or its instructions: every menu is then read again
+TRUST_ADDRESS_FOR = timedelta(days=1)  # or branches would copy old dishes from each other forever
 FEW_DISHES = 5  # a menu with fewer can be only a teaser: we look further
 
 # Countries of our cities without the euro. A new country needs a line here, or its menus are refused
@@ -17,7 +18,7 @@ CURRENCIES = {
 }  # fmt: skip
 
 
-class InvalidMenu(DomainError):
+class InvalidMenu(Exception):
     pass
 
 
