@@ -1,4 +1,6 @@
-export type City = { name: string; country: string }; // country: ISO code, "ES"
+import type { components } from "./api-types";
+
+export type City = components["schemas"]["CityAnswer"];
 
 export const VALENCIA: City = { name: "Valencia", country: "ES" };
 

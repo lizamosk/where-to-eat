@@ -1,0 +1,125 @@
+import httpx2
+import pytest
+
+from tests.fakes import FOOD, NO_DOMAIN, SITE
+
+NOTHING = ([], {})
+
+
+def test_order_and_kinds(world):
+    bar = "alcoholic_beverage_venue"
+    rows = [
+        ("Good Food", 39.40, [f"{SITE}/good"]),
+        ("Dead Site", 39.41, [f"{SITE}/dead"]),
+        ("Small Bar", 39.42, [f"{SITE}/bar"], bar),
+        ("Bar Restaurante Pepe", 39.43, [f"{SITE}/pepe"], bar),
+        ("Paella Delivery", 39.44, [f"{SITE}/delivery"], "food_delivery_service"),
+        ("No Site", 39.45),
+    ]
+    world.import_places(*rows)
+    world.web.pages = {"/good": FOOD, "/pepe": FOOD.replace("Sopa", "Crema"), "/bar": FOOD, "/delivery": FOOD}
+    assert world.read_menus(limit=1) == (["Good Food: 5 dishes"], {"read": 1})
+    world.ai.broken_by = "Crema"
+    lines, totals = world.read_menus()
+    assert lines == ["Dead Site: no menu", "Bar Restaurante Pepe: error: The AI limit at OpenRouter is used"]
+    assert totals == {"without a menu": 1, "failed": 1}
+    world.ai.broken_by = None
+    assert world.read_menus()[0] == ["Bar Restaurante Pepe: 5 dishes"]  # the failed one again, not the dead one
+    assert world.read_menus() == NOTHING
+    assert world.state(world.named("Small Bar")) == world.state(world.named("Paella Delivery")) == "new"
+
+
+def test_ai_limit_stops_the_others(world):
+    world.web.pages = {"/": FOOD}
+    world.ai.broken_by = "Sopa"
+    keys = [world.add(f"Cafe {i}", at=(39 + i, 0)) for i in range(3)]
+    lines, totals = world.read_menus()
+    assert (len(lines), totals) == (1, {"failed": 1, "not read": 2})
+    assert sorted(world.state(key) for key in keys) == ["failed", "new", "new"]
+
+
+def test_one_bad_restaurant_does_not_stop_the_others(world):
+    world.web.pages = {"/bad": "<p>Bad 1,00</p>", "/good": FOOD}
+    read = world.ai.read_lines
+    world.ai.read_menu = lambda parts: httpx2.Response(400, json={"error": {}}) if "Bad" in parts[0] else read(parts)
+    world.add("Bad", website=f"{SITE}/bad")
+    world.add("Good", website=f"{SITE}/good", at=(39.5, 0))
+    lines, totals = world.read_menus()
+    assert lines[1] == "Good: 5 dishes" and totals == {"failed": 1, "read": 1}
+
+
+@pytest.mark.parametrize(
+    ("pages", "line"),
+    [
+        ({"/": "<p>Bienvenidos</p>"}, "Cafe A: no menu"),
+        ({"/robots.txt": "User-agent: *\nDisallow: /"}, "Cafe A: robots.txt does not allow us"),
+    ],
+)
+def test_places_without_a_menu_are_read_again(world, pages, line):
+    """Not every time: after 90 days, or when we find menus in a better way."""
+    world.web.pages = pages
+    world.add()
+    assert world.read_menus()[0] == [line]
+    world.clock.later(days=89)
+    assert world.read_menus() == NOTHING
+    world.clock.later(days=1)
+    assert world.read_menus()[0] == [line]
+    world.sql("UPDATE restaurants SET finder_version = 1")
+    assert world.read_menus()[0] == [line]
+    assert world.read_menus() == NOTHING
+
+
+def test_old_menus_are_read_again(world):
+    world.web.pages = {"/": FOOD, "/carta": 500}
+    world.add_with_menu("Fresh", "Soup", at=(39.1, 0))
+    world.add_with_menu("Old version", "Soup", at=(39.2, 0), version=0)
+    world.add_with_menu("Broken", "Soup", at=(39.3, 0), version=0, website=None)
+    lines, totals = world.read_menus()
+    assert lines == ["Old version: 5 dishes", "Broken: can't read the menu, the old dishes stay"]
+    assert totals == {"read": 1, "failed": 1}
+    world.clock.later(days=90)
+    lines, _ = world.read_menus()
+    assert sorted(line.split(":")[0] for line in lines) == ["Broken", "Fresh", "Old version"]
+
+
+def test_down_websites_wait_for_the_new_ones(world):
+    world.web.pages = {"/down": 503, "/next": FOOD}
+    world.add("Down", website=f"{SITE}/down")
+    world.add("Next", website=f"{SITE}/next", at=(39.5, 0))
+    down = ["Down: the website is down, we try again next time"]
+    assert [world.read_menus(limit=1)[0] for _ in range(3)] == [down, ["Next: 5 dishes"], down]
+
+
+def test_gone_website_waits_for_a_new_one(world):
+    world.import_places(("Gone", 39.4, [f"{SITE}/gone"]))
+    world.web.pages = {"/gone": NO_DOMAIN, "/moved": FOOD}
+    world.read_menus()
+    world.clock.later(days=1)
+    assert world.read_menus()[0] == ["Gone: the website does not exist any more"]
+    assert world.read_menus() == NOTHING
+    world.import_places(("Gone", 39.4, [f"{SITE}/gone"]))
+    assert world.read_menus() == NOTHING
+    world.import_places(("Gone", 39.4, [f"{SITE}/moved"]))
+    assert world.read_menus()[0] == ["Gone: 5 dishes"]
+
+
+def test_changed_while_it_was_read(world):
+    """An import changes the website while the old one is read: the newer restaurant stays."""
+    cafe = world.add()
+    read = world.ai.read_lines
+
+    def change_then_read(parts):
+        world.app.restaurants.save(world.get(cafe).change_website(f"{SITE}/new"))
+        return read(parts)
+
+    world.web.pages = {"/": FOOD}
+    world.ai.read_menu = change_then_read
+    assert world.read_menus() == (["Cafe A: it was changed while we read its menu"], {"not read": 1})
+    assert world.get(cafe).website == f"{SITE}/new" and world.state(cafe) == "new" and not world.dishes(cafe)
+
+
+def test_all_cities(world):
+    world.web.pages = {"/": FOOD}
+    world.add("In Rome", city="Rome", at=(41.9, 12.5))
+    assert world.read_menus("Valencia") == NOTHING
+    assert world.read_menus(None)[1] == {"read": 1}

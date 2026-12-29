@@ -1,0 +1,22 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "group:allNonMajor", "docker:pinDigests", "helpers:pinGitHubActionDigests"],
+  "minimumReleaseAge": "7 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "prConcurrentLimit": 3,
+  "packageRules": [
+    {
+      "description": "Images rebuilt under the same tag",
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["digest"],
+      "groupName": "image rebuilds",
+      "extends": ["schedule:monthly"]
+    },
+    {
+      "description": "A new Postgres major can't open the existing data, so migrate by hand",
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ]
+}

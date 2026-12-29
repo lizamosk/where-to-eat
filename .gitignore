@@ -9,6 +9,7 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 .pytest_cache/
+.coverage
 
 # Data
 *.db
@@ -20,8 +21,8 @@ __pycache__/
 # Only on my computer
 .DS_Store
 /.idea/
-/.claude/
-/.agents/
+/.claude/*
+!/.claude/skills
 /.impeccable/
 /PRODUCT.md
 /scripts/
