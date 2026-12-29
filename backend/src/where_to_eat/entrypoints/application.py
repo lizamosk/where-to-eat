@@ -8,6 +8,7 @@ from where_to_eat.adapters.ai import Ai
 from where_to_eat.adapters.postgres.cities import Cities
 from where_to_eat.adapters.postgres.database import open_pool
 from where_to_eat.adapters.postgres.dishes import DishIndex
+from where_to_eat.adapters.postgres.history import History
 from where_to_eat.adapters.postgres.locks import Locks
 from where_to_eat.adapters.postgres.restaurants import Restaurants
 from where_to_eat.adapters.websites import Resolve, Websites, addresses_of
@@ -15,6 +16,7 @@ from where_to_eat.application.check_menus import CheckMenus
 from where_to_eat.application.discover import Discover
 from where_to_eat.application.import_places import ImportPlaces
 from where_to_eat.application.read_menus import ReadMenus
+from where_to_eat.application.run_job import RunJob
 from where_to_eat.entrypoints.settings import BadSettings, Settings
 
 
@@ -42,6 +44,7 @@ class Application:
         self.restaurants = Restaurants(self._pool)
         self.cities = Cities(self._pool)
         self.dishes = DishIndex(self._pool)
+        self._history = History(self._pool)
 
     @cached_property
     def _ai(self) -> Ai:
@@ -52,7 +55,7 @@ class Application:
 
     @cached_property
     def discover(self) -> Discover:
-        return Discover(self.cities, self.dishes, self._ai)
+        return Discover(self.cities, self.dishes, self._ai, self._history, self._clock)
 
     @cached_property
     def check_menus(self) -> CheckMenus:
@@ -66,6 +69,10 @@ class Application:
     @cached_property
     def read_menus(self) -> ReadMenus:
         return ReadMenus(self.restaurants, self.check_menus, self._clock, self._settings.max_workers)
+
+    @cached_property
+    def run_job(self) -> RunJob:
+        return RunJob(self._history, self._clock)
 
     def close(self) -> None:
         self._pool.close()

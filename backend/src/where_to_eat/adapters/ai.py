@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import httpx2
 from pydantic import BaseModel, Field
-from pydantic_ai import Agent, BinaryContent, ModelProfile, NativeOutput, UsageLimits
+from pydantic_ai import Agent, BinaryContent, ModelProfile, NativeOutput, RunUsage, UsageLimits
 from pydantic_ai.exceptions import AgentRunError, ModelHTTPError, OutputTokenLimitExceeded
 from pydantic_ai.models.openrouter import OpenRouterModel
 from pydantic_ai.providers.openrouter import OpenRouterProvider
@@ -18,6 +18,7 @@ MAX_SPLITS = 2
 MAX_TEXT = 100_000  # shortcut: cuts very long pages, split them if dishes are missing
 
 type Part = str | BinaryContent
+Usage = RunUsage  # the tokens of requests, counted up in place
 
 
 class AiError(Exception):
@@ -120,6 +121,7 @@ UNDERSTANDER_INSTRUCTIONS = (
 
 class Ai:
     def __init__(self, api_key: str, model: str, transport: httpx2.AsyncBaseTransport | None = None) -> None:
+        self.model_name = model
         http = httpx2.AsyncClient(transport=transport, timeout=600) if transport else None
         self._model = OpenRouterModel(
             model,
@@ -162,9 +164,9 @@ class Ai:
             language=answer.language,
         )
 
-    def understand(self, dish: str) -> DishQuery:
-        """Raises AiError, or NotADish."""
-        answer = self._ask(self._search_agent, [dish])
+    def understand(self, dish: str, usage: Usage) -> DishQuery:
+        """Raises AiError, or NotADish. Adds the tokens to usage, also then."""
+        answer = self._ask(self._search_agent, [dish], usage)
         query = DishQuery.understood(
             dish,
             groups=map(tuple, answer.groups),
@@ -190,8 +192,8 @@ class Ai:
             language=two.language if one.language is None else one.language,
         )
 
-    def _ask[T](self, agent: Agent[None, T], prompt: Sequence[Part]) -> T:
-        run = agent.run(prompt, model=self._model, usage_limits=UsageLimits(request_limit=6))
+    def _ask[T](self, agent: Agent[None, T], prompt: Sequence[Part], usage: Usage | None = None) -> T:
+        run = agent.run(prompt, model=self._model, usage=usage, usage_limits=UsageLimits(request_limit=6))
         try:
             return asyncio.run_coroutine_threadsafe(run, self._loop).result().output
         except OutputTokenLimitExceeded as error:

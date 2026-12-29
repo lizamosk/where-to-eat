@@ -39,8 +39,11 @@ class World:
         self.api.close()
         self.app.close()
 
+    def ask(self, dish="soup", city="Valencia"):
+        return self.api.post("/discover", json={"dish": dish, "city": city})
+
     def discover(self, dish="soup", city="Valencia"):
-        response = self.api.post("/discover", json={"dish": dish, "city": city})
+        response = self.ask(dish, city)
         assert response.status_code == 200, response.text
         return response.json()
 
@@ -95,7 +98,7 @@ class World:
     def read_menus(self, city="Valencia", limit=None):
         """The printed lines, and the totals."""
         lines = []
-        totals = self.app.read_menus(lines.append, city and self.city(city), limit)
+        totals, _ = self.app.read_menus(lines.append, city and self.city(city), limit)
         return lines, dict(totals)
 
     def import_places(self, *rows, corrections=None, source=SOURCE):

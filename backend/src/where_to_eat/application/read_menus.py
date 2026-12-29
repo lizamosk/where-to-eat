@@ -9,6 +9,7 @@ from where_to_eat.adapters.ai import AiLimitReached
 from where_to_eat.adapters.postgres.restaurants import Restaurants
 from where_to_eat.application.check_menus import Checked, CheckMenus
 from where_to_eat.domain.geography import City
+from where_to_eat.domain.history import error_name
 from where_to_eat.domain.menu_check import Outcome
 from where_to_eat.domain.restaurant import (
     Blocked,
@@ -40,8 +41,10 @@ class ReadMenus:
 
     def __call__(
         self, report: Callable[[str], None], city: City | None = None, limit: int | None = None
-    ) -> Counter[str]:
+    ) -> tuple[Counter[str], Counter[str]]:
+        """How many restaurants ended how, and how many failed with which error."""
         limit_used = Event()
+        failures: list[str] = []
 
         def read(summary: Summary) -> str:
             if limit_used.is_set():
@@ -53,11 +56,13 @@ class ReadMenus:
                     limit_used.set()
                 log.debug("%s", summary.name, exc_info=True)
                 result, line = "failed", f"error: {str(error) or type(error).__name__}"
+                failures.append(error_name(error))
             report(f"{summary.name}: {line}")
             return result
 
         with ThreadPoolExecutor(self._workers) as pool:
-            return Counter(pool.map(read, self._due(city)[:limit]))
+            results = Counter(pool.map(read, self._due(city)[:limit]))
+        return results, Counter(failures)
 
     def _due(self, city: City | None) -> list[Summary]:
         now = self._clock()

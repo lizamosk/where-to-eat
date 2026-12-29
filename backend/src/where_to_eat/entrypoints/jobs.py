@@ -3,6 +3,7 @@ import logging
 import os
 import sys
 from collections.abc import Sequence
+from dataclasses import asdict
 from pathlib import Path
 
 from where_to_eat.adapters.overture import SOURCE, read_places
@@ -26,7 +27,9 @@ def parser() -> argparse.ArgumentParser:
 
 def run(arguments: argparse.Namespace, application: Application) -> int:
     if arguments.job == "import-overture":
-        counts = application.import_places(SOURCE, read_places(arguments.file))
+        with application.run_job(arguments.job) as facts:
+            counts = application.import_places(SOURCE, read_places(arguments.file))
+            facts["counts"] = asdict(counts)
         print(
             f"{counts.new} new, {counts.merged} merged, {counts.known} known, {counts.new_website} new website, "
             f"{counts.removed} removed"
@@ -36,7 +39,9 @@ def run(arguments: argparse.Namespace, application: Application) -> int:
     if arguments.city and not city:
         print(f"We don't have the city {arguments.city}", file=sys.stderr)
         return 2
-    totals = application.read_menus(lambda line: print(line, flush=True), city, arguments.limit)
+    with application.run_job(arguments.job) as facts:
+        totals, errors = application.read_menus(lambda line: print(line, flush=True), city, arguments.limit)
+        facts |= {"counts": totals, "errors": errors}
     print(", ".join(f"{count} {result}" for result, count in totals.most_common()) or "nothing to read")
     return 1 if totals["failed"] else 0
 
