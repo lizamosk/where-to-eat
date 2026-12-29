@@ -8,15 +8,11 @@ export const canLocate = () => window.isSecureContext && "geolocation" in naviga
 
 export const mayLocate = () => canLocate() && readStored(LOCATION) === "yes";
 
-let last: Position | null = null; // only in memory: never stored or sent
-export const lastPosition = () => last;
-export const forgetPosition = () => void (last = null);
-
-/** null: no position. If the browser refuses, we don't ask again. */
+/** Never stored or sent. null: no position. If the browser refuses, we don't ask again. */
 export function locate(): Promise<Position | null> {
   return new Promise((resolve) =>
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => resolve((last = { lat: coords.latitude, lng: coords.longitude })),
+      ({ coords }) => resolve({ latitude: coords.latitude, longitude: coords.longitude }),
       (error) => {
         if (error.code === error.PERMISSION_DENIED) store(LOCATION, "no");
         resolve(null);

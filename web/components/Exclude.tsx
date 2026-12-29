@@ -7,7 +7,8 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import CloseIcon from "@mui/icons-material/Close";
-import { ALLERGENS, joinWords } from "@/lib/discover";
+import { allergenValues } from "@/lib/api-types";
+import { joinWords } from "@/lib/discover";
 import { DARK, RICE } from "@/lib/theme";
 
 const NOTE = "Based on menus and AI, so it can be wrong. With an allergy, ask the restaurant.";
@@ -60,7 +61,7 @@ export default function Exclude({ excluded, total, hidden, unchecked, onChange }
               {NOTE}
             </Typography>
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(3, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" }, columnGap: 1.5 }}>
-              {ALLERGENS.map((food, index) => (
+              {allergenValues.map((food, index) => (
                 <FormControlLabel
                   key={food}
                   label={food[0].toUpperCase() + food.slice(1)}
@@ -70,7 +71,7 @@ export default function Exclude({ excluded, total, hidden, unchecked, onChange }
                       autoFocus={index === 0}
                       slotProps={{ input: { ref: index === 0 ? first : undefined } }}
                       checked={excluded.includes(food)}
-                      onChange={(_, checked) => onChange(ALLERGENS.filter((other) => (other === food ? checked : excluded.includes(other))))}
+                      onChange={(_, checked) => onChange(allergenValues.filter((other) => (other === food ? checked : excluded.includes(other))))}
                       icon={<Box component="span" sx={tick} />}
                       checkedIcon={
                         <Box component="span" sx={{ ...tick, bgcolor: "text.primary", color: "#fff" }}>

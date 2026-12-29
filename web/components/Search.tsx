@@ -14,7 +14,7 @@ import { canLocate, LOCATION, locate, mayLocate } from "@/lib/location";
 import { readStored, remember, type Saved, store, useRecent } from "@/lib/storage";
 import { DARK, RICE } from "@/lib/theme";
 import Header from "./Header";
-import Results, { Looking, Message } from "./Results";
+import Results from "./Results";
 import SearchForm from "./SearchForm";
 
 type Phase = { step: "ask" | "loading" | "error"; query: Query; error?: string; on: string | null };
@@ -28,7 +28,7 @@ export default function Search({ cities }: { cities: City[] }) {
   useEffect(() => () => void turn.current++, []); // after leaving, the answer is saved but does not open
 
   const isLatest = !!latest && latest.saved.id === id;
-  // The stored one has the latest news; `latest` is for a browser that blocks storage
+  // `latest` is for a browser that blocks storage
   const saved = recent?.find((search) => search.id === id) ?? (isLatest ? latest.saved : undefined);
   const found = isLatest ? toRows(latest.saved.answer, false).length : 0;
   const now = phase?.on === id ? phase : null; // Back and Forward leave the unfinished search
@@ -148,6 +148,36 @@ function AskLocation({ onAnswer }: { onAnswer: (answer: "yes" | "no") => void })
       <Button fullWidth color="inherit" onClick={() => onAnswer("no")} sx={{ mt: 0.5 }}>
         Search without it
       </Button>
+    </Box>
+  );
+}
+
+function Looking({ dish, city }: Query) {
+  return (
+    <Box sx={{ pb: 2 }}>
+      <Box sx={{ display: "grid", justifyItems: { xs: "center", sm: "start" }, pt: 1.5, pb: 2.5 }}>
+        <Image src="/paella-filling.svg" alt="" width={226} height={226} loading="eager" />
+      </Box>
+      <Typography variant="h2" component="h1" sx={{ overflowWrap: "anywhere" }}>
+        Looking for {dish} in {city}
+      </Typography>
+      <Typography color="textSecondary" sx={{ mt: 0.75, maxWidth: 560 }}>
+        We are looking through the menus we have already read.
+      </Typography>
+    </Box>
+  );
+}
+
+function Message({ title, text, children }: { title: string; text: string; children?: React.ReactNode }) {
+  return (
+    <Box sx={{ pt: 1, maxWidth: 560 }}>
+      <Typography variant="h2" component="h1">
+        {title}
+      </Typography>
+      <Typography color="textSecondary" sx={{ mt: 0.75, mb: 2 }}>
+        {text}
+      </Typography>
+      {children}
     </Box>
   );
 }
