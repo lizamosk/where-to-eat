@@ -73,7 +73,7 @@ def test_places_without_a_menu_are_read_again(world, pages, line):
 
 
 def test_old_menus_are_read_again(world):
-    world.web.pages = {"/": FOOD, "/carta": 500}
+    world.web.pages = {"/": FOOD, "/carta": 404}
     world.add_with_menu("Old version", "Soup", at=(39.2, 0), version=0)
     world.add_with_menu("Broken", "Soup", at=(39.3, 0), version=0, website=None)
     world.clock.later(days=7)
@@ -95,6 +95,19 @@ def test_down_websites_wait_for_the_new_ones(world):
     assert [world.read_menus(limit=1)[0] for _ in range(3)] == [down, ["Next: 5 dishes"], []]
     world.clock.later(days=7)
     assert world.read_menus()[0] == down
+
+
+def test_down_website_with_an_old_menu(world):
+    world.web.pages = {"/": 503}
+    world.add_with_menu("Down", "Soup")
+    world.clock.later(days=90)
+    assert world.read_menus() == (["Down: the website is down"], {"unreachable": 1})
+    assert [place["name"] for place in world.discover()["places"]] == ["Down"]
+    world.clock.later(days=6)
+    assert world.read_menus() == NOTHING
+    world.web.pages = {"/": FOOD}
+    world.clock.later(days=1)
+    assert world.read_menus()[0] == ["Down: 5 dishes"]
 
 
 def test_gone_website_waits_for_a_new_one(world):
