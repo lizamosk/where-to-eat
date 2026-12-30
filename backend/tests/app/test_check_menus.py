@@ -9,7 +9,6 @@ from where_to_eat.adapters.ai import AiError, AiLimitReached
 from where_to_eat.adapters.postgres.locks import Locks
 from where_to_eat.adapters.postgres.restaurants import StaleRestaurant
 from where_to_eat.domain.dish import Dish
-from where_to_eat.domain.restaurant import New
 
 FOOD_NAMES = ["Sopa", "Paella", "Tortilla", "Pollo", "Flan"]
 
@@ -22,7 +21,7 @@ def test_several_menus(world):
         "/menu-grupos": "<p>Grupo 30,00</p>",
     }
     cafe = world.add()
-    assert world.check(cafe) == "READ" and world.state(cafe) == "ready"
+    assert world.check(cafe) == "READ" and world.checked(cafe) == "found"
     assert world.urls(cafe) == ["/carta", "/menu-postres"]
     assert world.dishes(cafe) == [*FOOD_NAMES, "Tarta"]
     first = world.get(cafe).menus[0]
@@ -62,7 +61,7 @@ def test_menu_in_foreign_money(world, currency, city, saved):
     world.web.pages = {"/": links_to("/carta"), "/carta": FOOD}
     cafe = world.add(city=city)
     world.check(cafe)
-    assert (world.state(cafe), len(world.urls(cafe))) == (("ready", 1) if saved else ("no_menu", 0))
+    assert (world.checked(cafe), len(world.urls(cafe))) == (("found", 1) if saved else ("no_menu", 0))
     read = list(world.ai.read)
     world.check(cafe)
     assert world.ai.read == read and read.count("Sopa") == 1
@@ -80,7 +79,7 @@ def test_ai_fails_on_one_menu(world):
     world.web.pages["/carta"] = FOOD + "<p>Tarta 18,00</p>"
     with pytest.raises(AiLimitReached):
         world.check(cafe)
-    assert world.state(cafe) == "error" and world.dishes(cafe) == FOOD_NAMES
+    assert world.checked(cafe) == "error" and world.dishes(cafe) == FOOD_NAMES
 
 
 def test_only_the_menu_part_counts(world):
@@ -103,10 +102,10 @@ def test_page_without_dishes_is_paid_once(world):
     cafe = world.add()
     for _ in range(2):
         world.check(cafe)
-        assert world.state(cafe) == "no_menu" and len(world.ai.read) == 1
+        assert world.checked(cafe) == "no_menu" and len(world.ai.read) == 1
     world.web.pages["/"] = FOOD
     world.check(cafe)
-    assert world.state(cafe) == "ready" and len(world.ai.read) == 2
+    assert world.checked(cafe) == "found" and len(world.ai.read) == 2
 
 
 def test_translation_is_not_a_second_menu(world):
@@ -128,10 +127,12 @@ def test_old_reading_is_read_again(world):
 def test_failed_reading_keeps_old_dishes(world):
     cafe = world.add_with_menu("Cafe A", "Soup", website=None)
     world.web.pages = {"/carta": 500}
-    before = world.get(cafe).status.checked_at
+    before = world.get(cafe).last_check.started_at
     assert world.check(cafe) == "NOTHING_READ"
     after = world.get(cafe)
-    assert world.dishes(cafe) == ["Soup"] and world.state(cafe) == "unreachable" and after.status.checked_at > before
+    assert (
+        world.dishes(cafe) == ["Soup"] and world.checked(cafe) == "unreachable" and after.last_check.started_at > before
+    )
 
 
 NO = "User-agent: *\nDisallow: /carta\n"
@@ -140,12 +141,12 @@ NO = "User-agent: *\nDisallow: /carta\n"
 @pytest.mark.parametrize(
     ("robots", "state"),
     [
-        (404, "ready"),
-        ("", "ready"),
-        ("<html>Not found</html>", "ready"),
-        ("User-agent: other\nDisallow: /", "ready"),
-        (f"{NO}\nUser-agent: where-to-eat\nAllow: /", "ready"),
-        ("->/", "ready"),
+        (404, "found"),
+        ("", "found"),
+        ("<html>Not found</html>", "found"),
+        ("User-agent: other\nDisallow: /", "found"),
+        (f"{NO}\nUser-agent: where-to-eat\nAllow: /", "found"),
+        ("->/", "found"),
         (NO, "blocked"),
         ("User-agent: *\nDisallow: /*arta$", "blocked"),
         ("\ufeffUser-agent: *\nDisallow: /", "blocked"),
@@ -156,7 +157,7 @@ def test_robots(world, robots, state):
     world.web.pages = {"/": links_to("/carta"), "/carta": FOOD, "/robots.txt": robots}
     cafe = world.add()
     world.check(cafe)
-    assert world.state(cafe) == state and ("/carta" in world.web.asked) == (state == "ready")
+    assert world.checked(cafe) == state and ("/carta" in world.web.asked) == (state == "found")
     if state != "unreachable":
         assert world.web.asked.count("/robots.txt") == 1
 
@@ -165,14 +166,14 @@ def test_robots_after_a_redirect(world):
     world.web.pages = {"/": "->/carta", "/carta": FOOD, "/robots.txt": NO}
     cafe = world.add()
     world.check(cafe)
-    assert "/carta" not in world.web.asked and world.state(cafe) == "blocked"
+    assert "/carta" not in world.web.asked and world.checked(cafe) == "blocked"
 
 
 def test_blocked_site_keeps_old_dishes(world):
     cafe = world.add_with_menu("Cafe A", "Soup", url=f"{SITE}/carta")
     world.web.pages = {"/robots.txt": "User-agent: *\nDisallow: /"}
     world.check(cafe)
-    assert world.state(cafe) == "blocked" and world.dishes(cafe) == ["Soup"]
+    assert world.checked(cafe) == "blocked" and world.dishes(cafe) == ["Soup"]
 
 
 @pytest.mark.parametrize(
@@ -182,8 +183,7 @@ def test_blocked_site_keeps_old_dishes(world):
         (429, "unreachable"),
         (httpx2.ConnectTimeout("slow"), "unreachable"),
         (httpx2.ConnectError("refused"), "unreachable"),
-        (404, "no_menu"),
-        (403, "no_menu"),
+        (403, "blocked"),
         ("<p>Bienvenidos</p>", "no_menu"),
     ],
 )
@@ -193,10 +193,18 @@ def test_website_is_down(world, path, page, state):
     world.web.pages = {"/": links_to("/carta"), path: page}
     cafe = world.add()
     world.check(cafe)
-    assert world.state(cafe) == state
+    assert world.checked(cafe) == state
     world.web.pages = {"/": FOOD}
     world.check(cafe)
-    assert world.state(cafe) == "ready"
+    assert world.checked(cafe) == "found"
+
+
+@pytest.mark.parametrize(("path", "state"), [("/", "page_missing"), ("/carta", "no_menu")])
+def test_broken_link(world, path, state):
+    world.web.pages = {"/": links_to("/carta"), path: 404}
+    cafe = world.add()
+    world.check(cafe)
+    assert world.checked(cafe) == state and world.get(cafe).last_check.error == f"{SITE}{path}: 404"
 
 
 @pytest.mark.parametrize(("picture", "state"), [(503, "unreachable"), (404, "no_menu")])
@@ -205,41 +213,31 @@ def test_menu_picture_is_down(world, picture, state):
     cafe = world.add()
     for _ in range(2):
         world.check(cafe)
-        assert world.state(cafe) == state and len(world.ai.read) == 1  # the same page is not paid again
+        assert world.checked(cafe) == state and len(world.ai.read) == 1  # the same page is not paid again
 
 
-def test_website_is_gone(world):
-    """Only after two checks with a day between them: we could be without internet ourselves."""
+def test_website_without_a_domain(world):
     world.web.pages = {"/": NO_DOMAIN}
     cafe = world.add()
-    for _ in range(2):
-        world.check(cafe)
-        assert world.state(cafe) == "unreachable"
-    world.clock.later(days=1)
     world.check(cafe)
-    assert world.state(cafe) == "website_gone"
+    assert world.checked(cafe) == "no_domain"
     world.web.pages = {"/": FOOD}
     world.check(cafe)
-    assert world.state(cafe) == "ready"
+    assert world.checked(cafe) == "found"
 
 
-@pytest.mark.parametrize("between", [500, "<p>Bienvenidos</p>"])
-def test_website_was_gone_only_for_a_while(world, between):
+def test_link_that_can_not_be_saved(world):
+    world.web.pages = {"/": "<a href='/carta\0'>Carta</a>"}
     cafe = world.add()
-    for page in (NO_DOMAIN, between, NO_DOMAIN):
-        world.web.pages = {"/": page}
-        world.check(cafe)
-        world.clock.later(days=1)
-    assert world.state(cafe) == "unreachable"
+    world.check(cafe)
+    assert world.checked(cafe) == "no_menu"
 
 
 def test_dead_link_is_not_a_gone_website(world):
     world.web.pages = {"/": links_to("/carta"), "/carta": NO_DOMAIN}
     cafe = world.add()
     world.check(cafe)
-    world.clock.later(days=3)
-    world.check(cafe)
-    assert world.state(cafe) == "unreachable"
+    assert world.checked(cafe) == "unreachable"
 
 
 @pytest.mark.parametrize("status", [404, 410])
@@ -254,16 +252,16 @@ def test_page_not_found(world, status, website, home):
     world.web.pages = {website: status, "/cafea/": FOOD, "/": FOOD}
     cafe = world.add(website=SITE + website)
     world.check(cafe)
-    assert (world.state(cafe), world.urls(cafe)) == (("ready", [home]) if home else ("no_menu", []))
+    assert (world.checked(cafe), world.urls(cafe)) == (("found", [home]) if home else ("page_missing", []))
 
 
-@pytest.mark.parametrize(("status", "parent"), [(403, FOOD), (404, 503)])
-def test_page_not_found_and_no_parent(world, status, parent):
+@pytest.mark.parametrize(("status", "parent", "state"), [(403, FOOD, "blocked"), (404, 503, "page_missing")])
+def test_page_not_found_and_no_parent(world, status, parent, state):
     """Only for a missing page. If no parent opens, the first error counts."""
     world.web.pages = {"/cafea/carta": status, "/cafea/": parent, "/": parent}
     cafe = world.add(website=f"{SITE}/cafea/carta")
     world.check(cafe)
-    assert world.state(cafe) == "no_menu" and ("/cafea/" in world.web.asked) == (status == 404)
+    assert world.checked(cafe) == state and ("/cafea/" in world.web.asked) == (status == 404)
 
 
 @pytest.mark.parametrize(
@@ -298,7 +296,7 @@ def test_links_on_a_hub_page_are_followed(world):
     }
     cafe = world.add()
     world.check(cafe)
-    assert world.urls(cafe) == ["/carta/comidas"] and world.state(cafe) == "ready"
+    assert world.urls(cafe) == ["/carta/comidas"] and world.checked(cafe) == "found"
     assert not {"/carta/otra", "/carta/menu-grupos", "/carta/", "/en/carta"}.intersection(world.web.asked)
     world.sql("UPDATE menus SET reader_version = 0")
     world.web.asked.clear()
@@ -315,7 +313,7 @@ def test_links_of_links_are_not_followed(world):
     }
     cafe = world.add()
     world.check(cafe)
-    assert "/carta/b" not in world.web.asked and world.state(cafe) == "no_menu"
+    assert "/carta/b" not in world.web.asked and world.checked(cafe) == "no_menu"
 
 
 def test_followed_links_of_another_branch(world):
@@ -354,7 +352,7 @@ def test_page_of_our_branch_does_not_open(world, page, state):
     world.web.pages = {"/": "<p>Bienvenidos</p><a href='/cafe-a'>Web</a>", "/cafe-a": page}
     cafe = world.add()
     world.check(cafe)
-    assert world.state(cafe) == state
+    assert world.checked(cafe) == state
 
 
 def test_menu_from_a_contact_page(world):
@@ -420,7 +418,7 @@ def test_ai_limit_after_a_tiny_menu(world):
     world.web.pages["/carta/comidas"], world.ai.broken_by = FOOD, "Sopa"
     with pytest.raises(AiLimitReached):
         world.check(cafe)
-    assert world.state(cafe) == "error" and world.dishes(cafe) == ["Flan"]
+    assert world.checked(cafe) == "error" and world.dishes(cafe) == ["Flan"]
 
 
 def test_same_menu_of_another_branch(world):
@@ -452,7 +450,7 @@ def test_not_a_menu_is_shared_in_the_city(world, city, reads):
     one, two = world.add(), world.add("Cafe B", at=(39.5, -0.3), city=city)
     world.check(one)
     world.check(two)
-    assert len(world.ai.read) == reads and world.state(two) == "no_menu"
+    assert len(world.ai.read) == reads and world.checked(two) == "no_menu"
     assert world.get(one).pages_without_menu == world.get(two).pages_without_menu
 
 
@@ -464,7 +462,7 @@ def at_once(world, *checks):
     """Starts them all. The AI answers only when the others wait for the one that asks it."""
     world.ai.gate = threading.Event()
     with ThreadPoolExecutor(len(checks)) as pool:
-        jobs = [pool.submit(app.check_menus, key, New()) for app, key in checks]
+        jobs = [pool.submit(app.check_menus, key, None) for app, key in checks]
         until(lambda: world.ai.menus and waiting(world) == len(checks) - 1)
         world.ai.gate.set()
     return sorted(job.result().outcome.name for job in jobs)
@@ -514,7 +512,7 @@ def test_changed_while_it_waited(world):
             world.import_places(("Cafe A", 39.4, ["https://b.example/"]))
         with pytest.raises(StaleRestaurant):
             check.result()
-    assert (world.state(cafe), world.web.asked) == ("new", [])
+    assert (world.checked(cafe), world.web.asked) == (None, [])
 
 
 def test_chosen_by_many_at_once(world):
@@ -523,9 +521,9 @@ def test_chosen_by_many_at_once(world):
     cafe = world.add()
     world.ai.gate = threading.Event()
     with ThreadPoolExecutor(8) as pool:
-        checks = [pool.submit(world.app.check_menus, cafe, New()) for _ in range(8)]
+        checks = [pool.submit(world.app.check_menus, cafe, None) for _ in range(8)]
         until(lambda: world.ai.menus and sum(check.done() for check in checks) == 7)
-        assert world.state(cafe) == "checking"
+        assert world.checked(cafe) == "running"
         world.ai.gate.set()
     refused = [isinstance(check.exception(), StaleRestaurant) for check in checks]
     assert sorted(refused) == [False] + [True] * 7
@@ -538,7 +536,7 @@ def test_ai_error_fails_the_check(world):
     cafe = world.add()
     with pytest.raises(AiError):
         world.check(cafe)
-    assert world.state(cafe) == "error"
+    assert world.checked(cafe) == "error"
 
 
 def test_failed_check_keeps_the_pages_without_a_menu(world):
@@ -571,7 +569,7 @@ def test_same_text_and_the_ai_fails(world):
     cafe = world.add()
     with pytest.raises(AiLimitReached):
         world.check(cafe)
-    assert world.state(cafe) == "error" and len(world.ai.read) == 1
+    assert world.checked(cafe) == "error" and len(world.ai.read) == 1
 
 
 @pytest.mark.parametrize(
@@ -589,7 +587,7 @@ def test_generic_name(world, ours, on_the_menu, expected):
     world.web.pages, world.ai.restaurant_name = {"/": FOOD}, on_the_menu
     cafe = world.add(ours)
     world.check(cafe)
-    assert (world.get(cafe).name, world.state(cafe), len(world.dishes(cafe))) == (expected, "ready", 5)
+    assert (world.get(cafe).name, world.checked(cafe), len(world.dishes(cafe))) == (expected, "found", 5)
 
 
 def test_dish_keeps_everything(world):

@@ -38,6 +38,8 @@ Imports go one way: `entrypoints` → `application` → `adapters` → `domain`.
 
 - Keep SQL plain and light: types, keys, `NOT NULL`, simple ranges. Business rules live in the core, so changing one needs no
   migration.
+- A column is for a fact with a meaning for the business. Technical details, which nobody is shown and no search uses, go to
+  the JSON column `attributes`.
 - Money is whole cents everywhere, also in the API. Only the website formats it.
 - A comment in a migration is about its schema only, never about who reads the data or how.
 - Never edit a merged migration. Fix data with a job that uses the application's code, not with SQL by hand.

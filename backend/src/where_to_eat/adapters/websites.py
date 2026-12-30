@@ -15,6 +15,7 @@ AGENT = "where-to-eat/0.1 (+https://github.com/lizamosk/where-to-eat)"
 MAX_BYTES = 30_000_000
 MAX_RULES = 500_000
 TEMPORARY = (408, 425, 429)
+REFUSED = (401, 403, 451)
 
 type Resolve = Callable[[str], list[str]]
 
@@ -24,7 +25,7 @@ class WebsiteError(Exception):
 
 
 class NotAllowed(WebsiteError):
-    pass
+    """By robots.txt, or by the server."""
 
 
 class PageMissing(WebsiteError):
@@ -111,6 +112,8 @@ def _bad_status(error: httpx2.HTTPStatusError) -> WebsiteError:
     message = f"{error.request.url}: {status}"
     if status in (404, 410):
         return PageMissing(message)
+    if status in REFUSED:
+        return NotAllowed(message)
     return SiteDown(message) if status >= 500 or status in TEMPORARY else WebsiteError(message)
 
 
@@ -129,7 +132,7 @@ def parse_page(html: bytes, url: str) -> Page:
 
 def _address(tag: Tag, base: str, *attributes: str) -> str | None:
     value = next((str(tag[name]) for name in attributes if tag.get(name)), None)
-    if value is None:
+    if value is None or "\0" in value:  # Postgres can't save it
         return None
     try:
         address = urljoin(base, value).split("#")[0]

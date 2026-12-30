@@ -13,6 +13,7 @@ from where_to_eat.adapters.postgres.locks import Locks
 from where_to_eat.adapters.postgres.restaurants import DuplicateRestaurant, Restaurants, StaleRestaurant
 from where_to_eat.adapters.websites import NoDomain, NotAllowed, PageMissing, SiteDown, WebsiteError, Websites
 from where_to_eat.domain.branches import Branch
+from where_to_eat.domain.history import error_name
 from where_to_eat.domain.menu import TRUST_ADDRESS_FOR, Menu
 from where_to_eat.domain.menu_check import (
     Answer,
@@ -30,7 +31,7 @@ from where_to_eat.domain.page import (
     menu_links,
     parents,
 )
-from where_to_eat.domain.restaurant import Problem, Restaurant, Status, start_check
+from where_to_eat.domain.restaurant import Check, Reason, Restaurant, start_check
 
 log = logging.getLogger(__name__)
 
@@ -67,15 +68,15 @@ class CheckMenus:
         self._clock = clock
         self._locks = locks
 
-    def __call__(self, restaurant_id: UUID, seen: Status) -> Checked:
-        """`seen`: its status when it was chosen. StaleRestaurant: another check or an import was faster."""
-        checking = start_check(seen, self._clock())
-        self._restaurants.save_status(restaurant_id, seen, checking)
+    def __call__(self, restaurant_id: UUID, seen: Check | None) -> Checked:
+        """`seen`: its last check when it was chosen. StaleRestaurant: another check or an import was faster."""
+        running = start_check(seen, self._clock())
+        self._restaurants.save_check(restaurant_id, seen, running)
         # One check at a time for a website. Branches of a chain have the same menus,
         # so the second one finds the saved menu of the first and does not pay the AI again
         with self._locks.hold(self._restaurants.get(restaurant_id).website_host or str(restaurant_id)):
             restaurant = self._restaurants.get(restaurant_id)
-            if restaurant.status != checking:  # changed while we waited
+            if restaurant.last_check != running:  # changed while we waited
                 raise StaleRestaurant(restaurant.name)
             return self._check(restaurant)
 
@@ -89,10 +90,11 @@ class CheckMenus:
             if check.error:
                 raise check.error
             done = check.finish()
-            self._restaurants.save(done, restaurant.status)
-        except BaseException:
+            self._restaurants.save(done, restaurant.last_check)
+        except BaseException as error:
+            failed = restaurant.fail_check(check.pages_without_menu, error_name(error))
             with suppress(StaleRestaurant):
-                self._restaurants.save(restaurant.fail_check(check.pages_without_menu), restaurant.status)
+                self._restaurants.save(failed, restaurant.last_check)
             raise
         return Checked(self._save_name(done, check), check.outcome)
 
@@ -101,7 +103,7 @@ class CheckMenus:
         if named is restaurant:
             return restaurant
         try:
-            self._restaurants.save(named, restaurant.status)
+            self._restaurants.save(named, restaurant.last_check)
         except DuplicateRestaurant:
             log.warning("%s is also %s", restaurant.id, named.name)
             return restaurant
@@ -116,8 +118,8 @@ class CheckMenus:
             return check, self._menus_of(site, check.branch)
         except WebsiteError as error:
             log.warning("%s: can't open website: %s", check.restaurant.name, error)
-            problem = Problem.NO_DOMAIN if isinstance(error, NoDomain) else _problem(error)
-            return check.with_problem(problem), []
+            reason = Reason.NO_DOMAIN if isinstance(error, NoDomain) else _reason(error, Reason.PAGE_MISSING)
+            return check.with_problem(reason, str(error)), []
 
     def _menus_of(self, site: str, branch: Branch) -> list[list[str]]:
         url, page = self._open_site(site, branch.name)
@@ -236,14 +238,14 @@ class CheckMenus:
             return answer
         log.warning("%s: can't read %s: %s", check.restaurant.name, url, answer)
         if isinstance(answer, WebsiteError):
-            return PageUnreadable(_problem(answer))
+            return PageUnreadable(_reason(answer, Reason.NO_MENU), str(answer))
         return ReaderFailed(answer, is_ai_limit=isinstance(answer, AiLimitReached))
 
 
-def _problem(error: WebsiteError) -> Problem | None:
+def _reason(error: WebsiteError, otherwise: Reason) -> Reason:
     if isinstance(error, NotAllowed):
-        return Problem.BLOCKED
-    return Problem.DOWN if isinstance(error, SiteDown) else None
+        return Reason.BLOCKED
+    return Reason.UNREACHABLE if isinstance(error, SiteDown) else otherwise
 
 
 def _attempt[T, R](work: Callable[[T], R], item: T) -> R | Exception:
