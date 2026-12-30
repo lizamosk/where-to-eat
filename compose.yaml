@@ -20,7 +20,7 @@ services:
 
   api:
     build: backend
-    environment:
+    environment: &backend-environment
       DATABASE_URL: postgresql://postgres:local@db/where_to_eat
       AI_API_KEY: ${AI_API_KEY:?create .env, see README.md}
     ports: ["127.0.0.1:5001:5001"]
@@ -29,6 +29,15 @@ services:
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health')"]
       <<: *often-at-the-start
+
+  worker:
+    build: backend
+    command: [where-to-eat-worker]
+    profiles: [worker]  # it spends AI money, so it starts only when asked to
+    environment: *backend-environment
+    depends_on:
+      db: { condition: service_healthy }
+    stop_grace_period: 5m
 
   web:
     build: web
