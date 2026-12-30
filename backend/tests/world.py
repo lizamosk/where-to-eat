@@ -103,7 +103,7 @@ class World:
         return [menu.url.removeprefix("https://a.example") for menu in self.get(key).menus]
 
     def check(self, key):
-        return self.app.check_menus(key, self.get(key).version).outcome.name
+        return self.app.check_restaurant(key, self.get(key).version).outcome.name
 
     def read_menus(self, limit=None):
         """The logged lines, and the totals."""

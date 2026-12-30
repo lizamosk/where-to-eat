@@ -449,7 +449,7 @@ def at_once(world, *checks):
     """Starts them all. The AI answers only when the others wait for the one that asks it."""
     world.ai.gate = threading.Event()
     with ThreadPoolExecutor(len(checks)) as pool:
-        jobs = [pool.submit(app.check_menus, key, 1) for app, key in checks]
+        jobs = [pool.submit(app.check_restaurant, key, 1) for app, key in checks]
         until(lambda: world.ai.menus and world.waiting() == len(checks) - 1)
         world.ai.gate.set()
     return sorted(job.result().outcome.name for job in jobs)
@@ -508,7 +508,7 @@ def test_chosen_by_many_at_once(world):
     cafe = world.add()
     world.ai.gate = threading.Event()
     with ThreadPoolExecutor(8) as pool:
-        checks = [pool.submit(world.app.check_menus, cafe, 1) for _ in range(8)]
+        checks = [pool.submit(world.app.check_restaurant, cafe, 1) for _ in range(8)]
         until(lambda: world.ai.menus and sum(check.done() for check in checks) == 7)
         assert world.checked(cafe) == "running"
         world.ai.gate.set()

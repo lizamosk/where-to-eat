@@ -8,7 +8,7 @@ from threading import Event
 
 from where_to_eat.adapters.ai import AiLimitReached
 from where_to_eat.adapters.postgres.restaurants import Restaurants, StaleRestaurant
-from where_to_eat.application.check_menus import Checked, CheckMenus
+from where_to_eat.application.check_restaurant import Checked, CheckRestaurant
 from where_to_eat.domain.history import error_name
 from where_to_eat.domain.restaurant import DOWN, Failed, Found, Reason, Summary
 
@@ -38,7 +38,7 @@ class ReadMenus:
     def __init__(
         self,
         restaurants: Restaurants,
-        check: CheckMenus,
+        check: CheckRestaurant,
         clock: Callable[[], datetime],
         workers: int,
     ) -> None:

@@ -53,7 +53,7 @@ class _ToRead:
     pictures: list[bytes]
 
 
-class CheckMenus:
+class CheckRestaurant:
     def __init__(
         self,
         restaurants: Restaurants,

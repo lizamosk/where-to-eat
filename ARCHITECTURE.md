@@ -18,7 +18,7 @@ A search only reads what the worker has saved. It never opens a website and neve
 | Package | What is inside |
 |---|---|
 | `entrypoints/` | `http.py`: the API. `worker.py`: the worker. `application.py` connects everything. `settings.py`, `logs.py` |
-| `application/` | One use case per file: `discover`, `check_menus`, `read_menus`, `import_places`, `work`, `run_job`. |
+| `application/` | One use case per file: `discover`, `check_restaurant`, `read_menus`, `import_places`, `work`, `run_job`. |
 | `adapters/` | The outside world: `postgres/`, `websites.py`, `ai.py`, `overture.py`, `pictures.py` |
 | `domain/` | The rules, with the standard library only |
 
