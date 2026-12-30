@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-KEEP_SEARCHES_FOR = timedelta(days=365)  # people can type anything, also about themselves
+KEEP_SEARCHES_FOR = timedelta(days=365)
 
 
 def milliseconds(since: datetime, until: datetime) -> int:
@@ -8,6 +8,5 @@ def milliseconds(since: datetime, until: datetime) -> int:
 
 
 def error_name(error: BaseException) -> str:
-    """With its cause, never the message: that can quote what a user typed."""
     cause = f": {type(error.__cause__).__name__}" if error.__cause__ else ""
     return type(error).__name__ + cause

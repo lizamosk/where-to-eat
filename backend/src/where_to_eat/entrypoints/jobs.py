@@ -41,9 +41,9 @@ def run(arguments: argparse.Namespace, application: Application) -> int:
         return 2
     with application.run_job(arguments.job) as facts:
         totals = application.read_menus(lambda line: print(line, flush=True), city, arguments.limit)
-        facts |= {"counts": totals.results, "errors": totals.errors}
-    print(", ".join(f"{count} {result}" for result, count in totals.results.most_common()) or "nothing to read")
-    return 1 if totals.results["failed"] else 0
+        facts |= {"counts": totals.by_result, "errors": totals.by_error}
+    print(", ".join(f"{count} {result}" for result, count in totals.by_result.most_common()) or "nothing to read")
+    return 1 if totals.by_result["failed"] else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:

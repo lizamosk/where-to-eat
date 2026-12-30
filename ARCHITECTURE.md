@@ -66,7 +66,8 @@ A diet must be marked on the menu or be in the dish's name. An ingredient is not
 
 ## Statistics
 
-Container logs are lost with their container, so the database keeps what happened.
+Container logs are lost with their container, so the database keeps what happened. `created_at` is when the search or
+the run ended: it started `total_ms` earlier.
 
 Every search saves a row, also one that fails: the city and the dish as typed, its result, its time, and in
 `attributes` what else we know: the AI's words, dishes per match, our IDs of the restaurants with dishes, the AI's time, model

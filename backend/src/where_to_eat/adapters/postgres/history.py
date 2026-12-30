@@ -20,8 +20,6 @@ def _logged(failure: str) -> Iterator[None]:
 
 
 class History:
-    """The searches and the runs of the jobs. A failure is only logged: the search or job matters more than its record."""
-
     def __init__(self, pool: Pool) -> None:
         self._pool = pool
 
@@ -34,28 +32,20 @@ class History:
         started_at: datetime,
         ended_at: datetime,
     ) -> None:
-        # the user waits, so not the usual 30 seconds for a connection
         with _logged("Could not save the search"), self._pool.connection(timeout=2) as conn:
             conn.execute(
-                "INSERT INTO searches (searched_at, city, dish, result, total_ms, attributes) "
-                "VALUES (%s, %s, %s, %s, %s, %s)",
-                [
-                    started_at,
-                    city,
-                    dish,
-                    result,
-                    milliseconds(started_at, ended_at),
-                    Jsonb(attributes),
-                ],
+                "INSERT INTO searches (city, dish, result, total_ms, attributes, created_at, updated_at) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                [city, dish, result, milliseconds(started_at, ended_at), Jsonb(attributes), ended_at, ended_at],
             )
 
     def add_job_run(self, job: str, attributes: Mapping[str, object], started_at: datetime, ended_at: datetime) -> None:
         with _logged("Could not save the run of the job"), self._pool.connection() as conn:
             conn.execute(
-                "INSERT INTO job_runs (job, started_at, total_ms, attributes) VALUES (%s, %s, %s, %s)",
-                [job, started_at, milliseconds(started_at, ended_at), Jsonb(attributes)],
+                "INSERT INTO job_runs (job, total_ms, attributes, created_at, updated_at) VALUES (%s, %s, %s, %s, %s)",
+                [job, milliseconds(started_at, ended_at), Jsonb(attributes), ended_at, ended_at],
             )
 
     def forget_searches(self, before: datetime) -> None:
         with _logged("Could not forget old searches"), self._pool.connection() as conn:
-            conn.execute("DELETE FROM searches WHERE searched_at < %s", [before])
+            conn.execute("DELETE FROM searches WHERE created_at < %s", [before])

@@ -1,5 +1,3 @@
-"""What is saved about searches and job runs."""
-
 import sqlite3
 from contextlib import contextmanager
 
@@ -13,16 +11,15 @@ MODEL = "mistralai/mistral-5-flash"
 
 
 def searches(world):
-    return world.sql("SELECT searched_at, city, dish, result, total_ms, attributes FROM searches ORDER BY searched_at")
+    return world.sql("SELECT created_at, city, dish, result, total_ms, attributes FROM searches ORDER BY created_at")
 
 
 def job_runs(world):
-    return world.sql("SELECT job, started_at, total_ms, attributes FROM job_runs ORDER BY started_at")
+    return world.sql("SELECT job, created_at, total_ms, attributes FROM job_runs ORDER BY created_at")
 
 
 @contextmanager
 def without_table(world, table):
-    """A database that fails at this table."""
     world.sql(f"ALTER TABLE {table} RENAME TO gone")
     try:
         yield
@@ -37,7 +34,7 @@ def test_a_search_with_dishes(world):
     world.discover("  SOUP ", "valencia , es")
     [row] = searches(world)
     assert (row["city"], row["dish"], row["result"]) == ("valencia , es", "SOUP", "found")
-    assert row["searched_at"] <= world.clock.now and row["total_ms"] > 0
+    assert row["created_at"] <= world.clock.now and row["total_ms"] > 0
     attributes = row["attributes"]
     assert attributes.pop("ai_ms") > 0
     assert attributes == {
@@ -159,7 +156,7 @@ def test_each_run_of_a_job_is_saved(world):
     assert (imported["job"], read["job"]) == ("import-overture", "read-menus")
     assert imported["attributes"] == {"counts": {"new": 0, "merged": 0, "known": 1, "new_website": 0, "removed": 0}}
     assert read["attributes"] == {"counts": {"failed": 1}, "errors": {"AiLimitReached: ModelQuotaExceededError": 1}}
-    assert read["started_at"] <= world.clock.now and read["total_ms"] > 0
+    assert read["created_at"] <= world.clock.now and read["total_ms"] > 0
 
 
 def test_a_job_that_stops_with_an_error(world):

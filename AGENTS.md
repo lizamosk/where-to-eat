@@ -61,7 +61,8 @@ Look for what the checks can't see:
 
 ## Before you finish
 
-1. Review your diff with the list above, in a fresh context if your tool can: a new agent sees what the author can't. If
+1. Review your diff with the list above, in a fresh context if your tool can: a new agent sees what the author can't. Delete
+   every comment and docstring you added, unless the code is unclear without it. If
    your tool has a command to simplify code, such as `/simplify`, run it.
 2. Run the checks in `.github/workflows/ci.yml` for the part you changed.
 3. Update `ARCHITECTURE.md` if it is no longer true.

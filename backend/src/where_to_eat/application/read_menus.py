@@ -29,8 +29,8 @@ NOT_READ = "not read"
 
 @dataclass(frozen=True, slots=True)
 class Totals:
-    results: Counter[str]  # restaurants by how they ended
-    errors: Counter[str]  # failed ones by the name of the error
+    by_result: Counter[str]
+    by_error: Counter[str]
 
 
 class ReadMenus:

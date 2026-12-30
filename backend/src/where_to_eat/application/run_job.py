@@ -13,7 +13,6 @@ class RunJob:
 
     @contextmanager
     def __call__(self, job: str) -> Iterator[dict[str, object]]:
-        """The job puts its facts in the dict. A run that was killed is not saved."""
         started_at = self._clock()
         facts: dict[str, object] = {}
         try:

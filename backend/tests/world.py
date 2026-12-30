@@ -99,7 +99,7 @@ class World:
         """The printed lines, and the totals."""
         lines = []
         totals = self.app.read_menus(lines.append, city and self.city(city), limit)
-        return lines, dict(totals.results)
+        return lines, dict(totals.by_result)
 
     def import_places(self, *rows, corrections=None, source=SOURCE):
         """(name, lat) and more: websites, kind, town, status. The ID is "o1", "o2"..."""

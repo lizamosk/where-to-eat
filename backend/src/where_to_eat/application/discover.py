@@ -34,9 +34,7 @@ class Discovery:
 
 
 @dataclass
-class _Answer:
-    """What the AI answered to one search text. None until it has, so a failure is asked again."""
-
+class _Remembered:
     query: DishQuery | None = None
 
 
@@ -49,7 +47,7 @@ class Discover:
         self._reader = reader
         self._history = history
         self._clock = clock
-        self._answer_to = lru_cache(maxsize=500)(lambda _words: _Answer())
+        self._remembered = lru_cache(maxsize=500)(lambda _words: _Remembered())
 
     def __call__(self, dish: str, city_name: str) -> Discovery:
         started_at = self._clock()
@@ -83,20 +81,22 @@ class Discover:
         return Discovery(places=places, similar=query.similar, maybe=maybe)
 
     def _understand(self, words: str, facts: dict[str, object]) -> DishQuery:
-        answer = self._answer_to(words)
-        query = answer.query  # once: another thread can fill it in while we ask
-        facts["remembered"] = query is not None
-        if query is None:
-            usage, started_at = Usage(), self._clock()
-            try:
-                query = answer.query = self._reader.understand(words, usage)
-            finally:
-                facts |= {
-                    "ai_ms": milliseconds(started_at, self._clock()),
-                    "input_tokens": usage.input_tokens,
-                    "output_tokens": usage.output_tokens,
-                }
-        return query
+        remembered = self._remembered(words)
+        facts["remembered"] = remembered.query is not None
+        if remembered.query is None:
+            remembered.query = self._ask_ai(words, facts)
+        return remembered.query
+
+    def _ask_ai(self, words: str, facts: dict[str, object]) -> DishQuery:
+        usage, started_at = Usage(), self._clock()
+        try:
+            return self._reader.understand(words, usage)
+        finally:
+            facts |= {
+                "ai_ms": milliseconds(started_at, self._clock()),
+                "input_tokens": usage.input_tokens,
+                "output_tokens": usage.output_tokens,
+            }
 
 
 def _result_of_error(error: BaseException) -> SearchResult:

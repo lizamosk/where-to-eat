@@ -130,8 +130,8 @@ def _has_real_match(places: Iterable[PlaceWithDishes]) -> bool:
 
 class SearchResult(StrEnum):
     FOUND = "found"
-    WEAK_ONLY = "weak_only"  # only similar dishes, or only the main food
-    MAYBE_ONLY = "maybe_only"  # only restaurants whose menu we have not read
+    WEAK_ONLY = "weak_only"
+    MAYBE_ONLY = "maybe_only"
     NOTHING = "nothing"
     NOT_A_DISH = "not_a_dish"
     UNKNOWN_CITY = "unknown_city"
