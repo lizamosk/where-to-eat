@@ -3,6 +3,7 @@ from dataclasses import astuple
 import pytest
 
 from tests.fakes import FOOD, SITE
+from where_to_eat.adapters.overture import MAX_PLACES, TooManyPlaces
 from where_to_eat.application.import_places import CityNotSupported
 from where_to_eat.domain.restaurant import TooManyDeleted
 
@@ -103,6 +104,12 @@ def test_an_import_that_would_delete_most_restaurants_changes_nothing(world):
         with pytest.raises(TooManyDeleted):
             world.import_places(*places)
         assert [world.sql(table) for table in tables] == before
+
+
+def test_a_too_large_file_is_refused(world):
+    with pytest.raises(TooManyPlaces, match="100001 places"):
+        world.import_places(*[CLOSED] * (MAX_PLACES + 1))
+    assert rows(world) == []
 
 
 def test_several_sources(world):
