@@ -10,6 +10,9 @@ the task. If it disagrees with this file, this file wins.
 
 - New code looks like the code next to it. Before you add a file, read one of the same kind and its tests, and follow them.
 - One implementation per rule. Look for a maintained library before writing something big yourself.
+- Discuss a new mechanism with a person before you write it: a lock, an isolation level, a cache, a queue, a library, SQL
+  that is harder to read than the queries next to it. It is not forbidden. Say what problem it solves and what the simplest
+  solution is, and agree on one.
 - Remove what your change leaves unused. History belongs in the commit message, not in comments.
 - Code explains itself: a better name or a smaller function comes before a comment. Write a comment or docstring only for
   what the code can't say: a reason, a unit, a fact about the outside world, an example of a tricky rule. Never repeat the
