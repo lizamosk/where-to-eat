@@ -1,0 +1,17 @@
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 14px;
+  margin-bottom: 8px;
+}
+
+.title {
+  &:focus {
+    outline: 0;
+  }
+}
+
+.locationFailed {
+  margin-bottom: 8px;
+}

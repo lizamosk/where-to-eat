@@ -1,7 +1,6 @@
 # Where to Eat: agent rules
 
-`ARCHITECTURE.md` explains how the project works: read it before a change that crosses modules. `web/AGENTS.md` adds rules
-for the website.
+`ARCHITECTURE.md` explains how the project works: read it before a change that crosses modules.
 
 ## Simplicity comes first
 
@@ -33,6 +32,23 @@ the task. If it disagrees with this file, this file wins.
 - Catch only errors you can handle.
 
 Imports go one way: `entrypoints` → `application` → `adapters` → `domain`.
+
+## Frontend
+
+This Next.js is newer than what you know: read the guide in `frontend/node_modules/next/dist/docs/` before you use one of its
+features.
+
+- **Views and components.** A view (`views/`) is a container for components. A component (`components/`) gets its data as
+  props and never imports a view. One component is one file. Related ones can share a folder, by domain.
+- **Business logic is not in a view or a component.** To calculate something, consider a hook (`use...`) in `hooks/`, where
+  one file can have all hooks of a domain. A plain function without React can stay in `lib/`.
+- **No CSS in the code**: no `sx`, `styled` or `style`. Styles are Sass in `assets/styles/`: `_shared.scss` has the colors and
+  mixins, `global.scss` changes Material UI. Two exceptions: a number known only at runtime, such as the height of a virtual
+  list, and the palette in `lib/theme.ts`, because Material UI calculates with it.
+- **No text in the code.** All text of the interface, also errors and labels for screen readers, is in `locales/en.json`.
+  `lib/text.ts` puts values into it.
+- **Prettier formats, ESLint finds mistakes**: no formatting rules in ESLint. After your changes run `npm run lint`, which
+  runs both. `npm run lint:fix` repairs what it can.
 
 ## Data
 

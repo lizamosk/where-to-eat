@@ -1,0 +1,8 @@
+@use "shared" as *;
+
+.button {
+  min-height: 32px;
+  font: inherit;
+  font-weight: 600;
+  color: $primary;
+}

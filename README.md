@@ -6,12 +6,13 @@ changing it are in [AGENTS.md](AGENTS.md).
 | Folder | What is inside |
 |---|---|
 | `backend/` | The API, the jobs and the database migrations: Python |
-| `web/` | The website: Next.js and Material UI |
+| `frontend/` | The website: Next.js and Material UI |
 | `postman/` | The requests of the API for Postman |
 
 ## Start
 
-You need Docker with Compose. On a Mac: `brew install colima docker docker-compose && colima start`.
+You need Docker with Compose, and Node.js, the version of `frontend/Dockerfile`. On a Mac:
+`brew install colima docker docker-compose node && colima start`.
 
 Create `.env` in this folder. The AI key is from [OpenRouter](https://openrouter.ai/keys): give it a spending limit,
 because the application has none of its own.
@@ -21,16 +22,22 @@ AI_API_KEY=...
 DATABASE_URL=postgresql://postgres:local@127.0.0.1/where_to_eat
 ```
 
-This starts everything: the website on http://localhost:3000 and the API on http://127.0.0.1:5001/docs.
+This starts the database and the API, on http://127.0.0.1:5001/docs:
 
 ```bash
 docker compose up --build --wait
 ```
 
-### Without containers, to change the code
+The website, from `frontend/`, on http://localhost:3000. It reloads when you change the code:
 
-You also need [uv](https://docs.astral.sh/uv/) and Node.js, the version of `web/Dockerfile`: `brew install uv node`. Only the database runs
-in Docker:
+```bash
+npm ci
+npm run dev
+```
+
+### The API without a container, to change its code
+
+You also need [uv](https://docs.astral.sh/uv/): `brew install uv`. Only the database runs in Docker:
 
 ```bash
 docker compose up --wait db
@@ -41,13 +48,6 @@ The API, from `backend/`:
 ```bash
 uv sync
 uv run --env-file ../.env uvicorn --factory where_to_eat.entrypoints.http:serve --port 5001 --reload
-```
-
-The website, in another terminal, from `web/`:
-
-```bash
-npm ci
-npm run dev
 ```
 
 The API and the jobs bring the tables up to date when they start.
@@ -92,12 +92,13 @@ cd backend && uv run pytest
 ```
 
 ```bash
-cd web && npm test
+cd frontend && npm test
 ```
 
 All checks of a pull request are in [ci.yml](.github/workflows/ci.yml).
 
-After a change of the API, the backend tests update `web/openapi.json`. Then run `npm run types` in `web/`, and commit both.
+After a change of the API, the backend tests update `frontend/openapi.json`. Then run `npm run types` in `frontend/`, and commit
+both.
 
 ## Release
 

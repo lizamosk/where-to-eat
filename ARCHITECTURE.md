@@ -131,6 +131,16 @@ A restaurant without a website has no menu: we don't search the web for it.
 
 ## Website
 
-`web/` is Next.js and Material UI. It passes a search to the API, so no CORS is needed. Its types are generated from
-`web/openapi.json`, which a backend test keeps equal to the API: a change that breaks the website fails its build. The user's location never leaves the
-browser: distances are computed there. So do excluded foods and the last searches, in `localStorage`.
+`frontend/` is Next.js and Material UI. It passes a search to the API, so no CORS is needed. Its types are generated from
+`frontend/openapi.json`, which a backend test keeps equal to the API: a change that breaks the website fails its build. The user's location never leaves the
+browser: distances are computed there, and so are the filters. Excluded foods and the last searches are in `localStorage`.
+
+| Folder | What is inside |
+|---|---|
+| `app/` | The pages, and the door to the API |
+| `views/` | A screen: which components it shows |
+| `components/` | The parts of a screen, some in a folder by domain |
+| `hooks/` | The state and the calculations of the screens, one file per domain |
+| `lib/` | Plain functions: filters, distances, storage, location. Also the palette |
+| `assets/styles/` | All styles, in Sass. They win over those of Material UI, which are in a CSS layer |
+| `locales/en.json` | All text of the interface |

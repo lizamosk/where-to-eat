@@ -1,0 +1,52 @@
+// From lib/theme.ts, shared with Material UI
+$primary: var(--mui-palette-primary-main);
+$text: var(--mui-palette-text-primary);
+$text-secondary: var(--mui-palette-text-secondary);
+$divider: var(--mui-palette-divider);
+
+$white: #fff;
+$rice: #ffc72e;
+$wash: #f3f5f5;
+$mint: #dcefeb;
+$vanilla: #fff8dc;
+
+// The breakpoints of Material UI
+$sm: 600px;
+$md: 900px;
+
+@mixin up($width) {
+  @media (min-width: $width) {
+    @content;
+  }
+}
+
+// The weight is for Rubik: Paytone One has only one, and must not get a false bold
+@mixin display-font {
+  font-family: var(--font-display), var(--font-body);
+  font-weight: 800;
+  font-synthesis: none;
+}
+
+@mixin dark-button {
+  background-color: $text;
+  color: $white;
+
+  &:hover {
+    background-color: $primary;
+  }
+}
+
+@mixin plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@mixin two-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+
+  @include up($md) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -1,0 +1,22 @@
+.section {
+  max-width: 560px;
+}
+
+.title {
+  margin-top: 8px;
+}
+
+.advice {
+  margin-block: 8px;
+}
+
+.similar {
+  font-weight: 700;
+}
+
+.dishes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px;
+}

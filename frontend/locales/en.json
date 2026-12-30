@@ -1,0 +1,143 @@
+{
+  "app": {
+    "name": "Where to Eat",
+    "description": "Type a dish and see which cafes serve it, what is in it and what it costs."
+  },
+  "footer": {
+    "data": "Data: {overture}, {geonames} ({license})",
+    "overture": "Overture Maps",
+    "geonames": "GeoNames",
+    "license": "CC BY 4.0"
+  },
+  "header": {
+    "recent": "Recent",
+    "search": "Search"
+  },
+  "home": {
+    "title": "What do you want to eat?"
+  },
+  "searchForm": {
+    "dish": "Dish",
+    "example": "Fideuà, vegan burger",
+    "city": "City",
+    "unknownCity": "This city is not in our list",
+    "submit": "Search"
+  },
+  "search": {
+    "looking": "Looking for {dish} in {city}",
+    "lookingWhere": "We are looking through the menus we have already read.",
+    "found": "{dishes} found",
+    "failed": "The search did not work",
+    "tryAgain": "Try again",
+    "missing": "This search is not on this device",
+    "missingWhy": "Recent searches stay in the browser where you made them. Search again to see the dishes."
+  },
+  "errors": {
+    "service": "The search service did not answer. Check your connection and try again.",
+    "limit": "The search limit is used up. Your recent searches still open."
+  },
+  "askLocation": {
+    "title": "Show the closest places first?",
+    "reason": "We use your location only to sort the results. Your browser will ask you to allow it.",
+    "yes": "Use my location",
+    "no": "Search without it"
+  },
+  "results": {
+    "saved": "Saved {date}.",
+    "searchAgain": "Search again",
+    "shown": "{dishes} shown",
+    "shownAndHidden": "{dishes} shown, {hidden} hidden",
+    "nothing": "No dishes found",
+    "allHidden": {
+      "one": "The only dish is hidden",
+      "other": "All {count} dishes are hidden"
+    },
+    "title": {
+      "one": "{dish} at {count} place",
+      "other": "{dish} at {count} places"
+    },
+    "filteredOut": "No {dish} with these filters",
+    "onlySimilar": "No {dish}, but similar",
+    "sorted": "Best and closest first",
+    "hidden": "{dishes} hidden",
+    "locating": "Finding you…",
+    "stopLocation": "Stop using my location",
+    "useLocation": "Show closest first",
+    "locationFailed": "We could not get your location, so the places are not sorted by distance.",
+    "removeFilters": "Remove the price and match filters",
+    "showAll": "Show all dishes"
+  },
+  "filters": {
+    "price": "Price",
+    "withPrice": "With a price",
+    "anyPrice": "Any price",
+    "from": "From {price}",
+    "upTo": "Up to {price}",
+    "between": "{min}–{max}",
+    "lowestPrice": "Lowest price",
+    "highestPrice": "Highest price",
+    "priceLimit": "Price limit",
+    "includeUnpriced": "Include dishes without a price",
+    "best": "Best matches",
+    "exclude": "Exclude foods",
+    "excludeCount": "Exclude ({count})",
+    "hiding": "Hiding {foods}. {note}",
+    "stopHiding": "Stop hiding",
+    "unchecked": {
+      "one": "{count} dish was not checked for foods, so it is hidden.",
+      "other": "{count} dishes were not checked for foods, so they are hidden."
+    }
+  },
+  "exclude": {
+    "title": "Hide dishes with",
+    "note": "Based on menus and AI, so it can be wrong. With an allergy, ask the restaurant.",
+    "done": "Done"
+  },
+  "places": {
+    "seeAll": "See all {count} places",
+    "best": "Best match",
+    "partial": "Partial match",
+    "noPrice": "No price",
+    "noIngredients": "Ingredients are not on the menu",
+    "openMap": "Open in Google Maps",
+    "show": "Show {more}",
+    "showIngredients": "Show ingredients",
+    "showIngredientsAnd": "Show ingredients and {more}",
+    "showLess": "Show less",
+    "more": {
+      "one": "{count} more dish",
+      "other": "{count} more dishes"
+    },
+    "moreSimilar": {
+      "one": "{count} more similar dish",
+      "other": "{count} more similar dishes"
+    }
+  },
+  "maybe": {
+    "title": "May serve it",
+    "reason": "Found by name. We have not read their menus.",
+    "showAll": "Show all"
+  },
+  "nothingFound": {
+    "title": "No {dish} on the menus we have read",
+    "advice": "Try a simpler name for the dish, or another city.",
+    "similar": "Try a similar dish"
+  },
+  "recent": {
+    "title": "Recent searches",
+    "empty": "Your last 20 searches will be here with their results, so you can open them again without a new search. They stay in this browser.",
+    "searchDish": "Search for a dish",
+    "where": "{city}, {date}",
+    "nothing": "Nothing found"
+  },
+  "units": {
+    "dishes": {
+      "one": "{count} dish",
+      "other": "{count} dishes"
+    },
+    "meters": "{count} m",
+    "kilometers": "{count} km",
+    "today": "today, {time}",
+    "yesterday": "yesterday, {time}"
+  }
+}

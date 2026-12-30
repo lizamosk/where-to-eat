@@ -1,0 +1,17 @@
+@use "shared" as *;
+
+.section {
+  max-width: 720px;
+  padding-top: 24px;
+}
+
+.places {
+  @include plain-list;
+  margin-top: 6px;
+}
+
+.place {
+  padding-block: 10px;
+  border-bottom: 1px solid $divider;
+  overflow-wrap: anywhere;
+}
