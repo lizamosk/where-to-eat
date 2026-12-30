@@ -1,6 +1,5 @@
 from collections import defaultdict
 from collections.abc import Iterable
-from contextlib import suppress
 from dataclasses import dataclass
 from itertools import islice
 from uuid import UUID, uuid7
@@ -10,7 +9,7 @@ from where_to_eat.adapters.postgres.listings import Listings
 from where_to_eat.adapters.postgres.restaurants import DuplicateRestaurant, Known, Restaurants, StaleRestaurant
 from where_to_eat.domain.geography import City
 from where_to_eat.domain.listing import Listing
-from where_to_eat.domain.restaurant import Deleted, Restaurant, after_import, refuse_mass_deletion
+from where_to_eat.domain.restaurant import Restaurant, State, refuse_mass_deletion, state_after_import
 
 MAX_PLACES = 100_000  # all of them are in memory, about 1 KB each
 
@@ -71,11 +70,10 @@ class ImportPlaces:
         self._listings.replace(source, listings_of)
         listed = self._listings.restaurants()
         for one in self._restaurants.summaries():
-            status = after_import(one.status, is_listed=one.id in listed)
-            if status != one.status:
-                with suppress(StaleRestaurant):  # the next import does it
-                    self._restaurants.save_status(one.id, one.status, status)
-                    result.deleted += isinstance(status, Deleted)
+            state = state_after_import(is_listed=one.id in listed)
+            if state is not one.state:
+                self._restaurants.save_state(one.id, state)
+                result.deleted += state is State.DELETED
         return result
 
     def _city(self, name: str) -> City:
@@ -102,7 +100,7 @@ class ImportPlaces:
         restaurant = self._restaurants.get(restaurant_id)
         change = restaurant.correct_website if listing.is_corrected else restaurant.change_website
         try:
-            self._restaurants.save(change(listing.website), restaurant.status)
+            self._restaurants.save(change(listing.website))
         except StaleRestaurant:
             return False
         return True

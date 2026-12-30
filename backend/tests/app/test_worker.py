@@ -3,7 +3,6 @@ import signal
 import socket
 import subprocess
 import sys
-from collections import Counter
 from contextlib import closing
 from datetime import datetime
 
@@ -37,7 +36,7 @@ def test_worker(world):
     world.overture.places = [("Cafe A", 39.4, [f"{SITE}/a"]), ("Cafe B", 39.5, [f"{SITE}/b"])]
     world.web.pages = {"/a": FOOD, "/b": FOOD}
     world.work()
-    assert world.state(world.named("Cafe A")) == world.state(world.named("Cafe B")) == "ready"
+    assert world.checked(world.named("Cafe A")) == world.checked(world.named("Cafe B")) == "found"
 
 
 def test_a_source_is_imported_once_a_day(world, caplog):
@@ -58,7 +57,7 @@ def test_menus_are_read_also_when_an_import_fails(world, caplog):
     world.web.pages = {"/": FOOD}
     world.overture.error = ConnectionError("Overture is down")
     world.work()
-    assert world.state(cafe) == "ready"
+    assert world.checked(cafe) == "found"
     assert "Overture is down" in caplog.text
 
 
@@ -76,27 +75,25 @@ def test_a_failed_import_is_tried_again_after_an_hour(world):
 
 def test_worker_reads_all_batches(world):
     for number in range(BATCH + 1):
-        world.add(f"Cafe {number}", website=None, at=(39 + number / 100, 0))
-    world.sql("UPDATE restaurants SET website = 'https://a.example/' || name")
+        world.add(f"Cafe {number}", website=f"{SITE}/{number}", at=(39 + number / 100, 0))
     world.work()
-    assert world.sql("SELECT DISTINCT state_reason FROM restaurants") == [{"state_reason": "no_menu"}]
+    assert world.sql("SELECT reason, count(*) FROM menu_checks GROUP BY 1") == [
+        {"reason": "page_missing", "count": BATCH + 1}
+    ]
 
 
 @pytest.mark.parametrize(
-    ("page", "ai_error", "state"),
+    ("page", "ai_error", "reason"),
     [(FOOD, httpx2.Response(401), "error"), (503, None, "unreachable")],
 )
-def test_worker_waits_when_nothing_works(world, page, ai_error, state):
+def test_worker_waits_when_nothing_works(world, page, ai_error, reason):
     """An outage must not mark all restaurants as failed."""
     world.ai.read_menu = lambda _: ai_error
     for number in range(BATCH + 1):
         world.add(f"Cafe {number}", website=f"{SITE}/{number}", at=(39 + number / 100, 0))
         world.web.pages[f"/{number}"] = page
     world.work()
-    states = Counter(
-        row["state"] for row in world.sql("SELECT coalesce(state_reason, state) AS state FROM restaurants")
-    )
-    assert states == {state: BATCH, "new": 1}
+    assert world.sql("SELECT reason, count(*) FROM menu_checks GROUP BY 1") == [{"reason": reason, "count": BATCH}]
 
 
 def test_worker_finishes_what_it_has_started(world):
@@ -111,7 +108,7 @@ def test_worker_finishes_what_it_has_started(world):
     world.web.pages = {"/": FOOD}
     keys = [world.add(f"Cafe {number}", at=(39 + number, 0)) for number in range(2)]
     world.app.work(stop)
-    assert sorted(world.state(key) for key in keys) == ["new", "ready"]
+    assert [world.checked(key) for key in keys] == ["found", None]
 
 
 def test_process_stops_when_it_is_asked_to(world):

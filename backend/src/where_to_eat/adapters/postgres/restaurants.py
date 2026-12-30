@@ -1,31 +1,31 @@
-from collections import defaultdict
-from collections.abc import Sequence
-from dataclasses import asdict, astuple, dataclass
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
+from itertools import groupby
+from operator import attrgetter
 from uuid import UUID
 
 from psycopg import Connection
 from psycopg.errors import ExclusionViolation
 from psycopg.rows import TupleRow, class_row, scalar_row
+from psycopg.sql import SQL
 from psycopg.types.json import Jsonb
 
 from where_to_eat.adapters.postgres.database import Pool
 from where_to_eat.adapters.postgres.dishes import DISH_COLUMNS, INSERT_DISH, DishRow, address_of, dish_values
 from where_to_eat.domain.branches import Branch
-from where_to_eat.domain.dish import Dish
 from where_to_eat.domain.geography import City, Coordinates
 from where_to_eat.domain.menu import READER_VERSION, Menu
 from where_to_eat.domain.menu_check import MenuFound
 from where_to_eat.domain.names import letters
 from where_to_eat.domain.restaurant import (
-    Checking,
-    Deleted,
+    Check,
     Failed,
-    New,
-    Ready,
+    Found,
     Reason,
     Restaurant,
-    Status,
+    Running,
+    State,
     Summary,
 )
 
@@ -35,7 +35,7 @@ class CorruptRow(Exception):
 
 
 class StaleRestaurant(Exception):
-    """Somebody else has changed its status."""
+    """Somebody else has started or ended a check of it, or changed its website."""
 
 
 class DuplicateRestaurant(Exception):
@@ -49,78 +49,47 @@ class Known:
 
 
 @dataclass(frozen=True, slots=True)
-class StatusColumns:
+class CheckRow:
     state: str
-    state_reason: str | None = None
-    checked_at: datetime | None = None
-    finder_version: int | None = None
-    no_domain_since: datetime | None = None
+    reason: str | None
+    started_at: datetime
+    attributes: Mapping[str, object]
 
     @classmethod
-    def of(cls, status: Status) -> StatusColumns:
-        match status:
-            case New():
-                return cls("new")
-            case Checking(started_at, no_domain_since):
-                return cls("checking", checked_at=started_at, no_domain_since=no_domain_since)
-            case Ready(checked_at, version):
-                return cls("ready", None, checked_at, version)
-            case Failed(checked_at, reason, version, no_domain_since):
-                return cls("failed", reason.value, checked_at, version, no_domain_since)
-            case Deleted():
-                return cls("deleted", "not_listed")
+    def of(cls, check: Check) -> CheckRow:
+        match check:
+            case Running(started_at, times_down):
+                return cls("running", None, started_at, {"times_down": times_down})
+            case Found(started_at, version):
+                return cls("found", None, started_at, {"finder_version": version})
+            case Failed(started_at, reason, times_down, version, error):
+                details = {"finder_version": version, "times_down": times_down, "error": error}
+                return cls("failed", reason.value, started_at, details)
 
-    def status(self) -> Status:
+    def check(self) -> Check:
         match self:
-            case StatusColumns("new", None, None, None, None):
-                return New()
-            case StatusColumns("checking", None, datetime() as at, None, since):
-                return Checking(at, since)
-            case StatusColumns("ready", None, datetime() as at, int(version), None):
-                return Ready(at, version)
-            case StatusColumns("failed", str(reason), datetime() as at, int(version), since):
-                return Failed(at, Reason(reason), version, since)
-            case StatusColumns("deleted", "not_listed", None, None, None):
-                return Deleted()
+            case CheckRow("running", None, at, {"times_down": int(times_down)}):
+                return Running(at, times_down)
+            case CheckRow("found", None, at, {"finder_version": int(version)}):
+                return Found(at, version)
+            case CheckRow(
+                "failed",
+                str(reason),
+                at,
+                {"finder_version": int(version), "times_down": int(times_down), "error": str() | None as error},
+            ):
+                return Failed(at, Reason(reason), times_down, version, error)
             case _:
                 raise CorruptRow(f"{self}")
 
 
-@dataclass(frozen=True, slots=True)
-class RestaurantRow:
-    id: UUID
-    name: str
-    address: dict[str, str | None] | None
-    lat: float
-    lng: float
-    website: str | None
-    state: str
-    state_reason: str | None
-    checked_at: datetime | None
-    finder_version: int | None
-    no_domain_since: datetime | None
-    city_id: UUID
-    city_name: str
-    country: str
-
-
-@dataclass(frozen=True, slots=True)
-class MenuRow:
-    id: UUID
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MenuDishRow(DishRow):
     url: str
     page_hash: str
     reader_version: int
     language: str | None
     restaurant_name: str
-
-    def menu(self, dishes: Sequence[Dish]) -> Menu:
-        return Menu(self.id, self.url, self.page_hash, tuple(dishes), self.reader_version, self.language)
-
-
-SELECT_MENUS = (
-    "SELECT m.id, m.url, m.page_hash, m.reader_version, m.language, r.name AS restaurant_name "
-    "FROM menus m JOIN restaurants r ON r.id = m.restaurant_id "
-)
 
 
 class Restaurants:
@@ -129,40 +98,30 @@ class Restaurants:
 
     def get(self, restaurant_id: UUID) -> Restaurant:
         with self._pool.connection() as conn:
-            row = (
-                conn.cursor(row_factory=class_row(RestaurantRow))
-                .execute(
-                    "SELECT r.id, r.name, address, lat, lng, website, state, state_reason, checked_at, "
-                    "finder_version, no_domain_since, city_id, c.name AS city_name, country "
-                    "FROM restaurants r JOIN cities c ON c.id = city_id WHERE r.id = %s",
-                    [restaurant_id],
-                )
-                .fetchone()
-            )
+            row = conn.execute(
+                "SELECT r.name, address, lat, lng, website, version, city_id, c.name, country, "
+                "k.state, k.reason, k.started_at, k.attributes FROM restaurants r JOIN cities c ON c.id = city_id "
+                "LEFT JOIN menu_checks k ON k.restaurant_id = r.id WHERE r.id = %s",
+                [restaurant_id],
+            ).fetchone()
             if not row:
                 raise LookupError(f"no restaurant {restaurant_id}")
-            menus = (
-                conn.cursor(row_factory=class_row(MenuRow))
-                .execute(SELECT_MENUS + "WHERE restaurant_id = %s ORDER BY m.id", [restaurant_id])
-                .fetchall()
-            )
-            dishes = _dishes(conn, [menu.id for menu in menus])
+            name, address, latitude, longitude, website, version, city_id, city, country, *check = row
+            menus = [menu for menu, _ in _menus(conn, SQL("r.id = %s"), restaurant_id)]
             pages = conn.cursor(row_factory=scalar_row).execute(
                 "SELECT page_hash FROM pages_without_menu WHERE restaurant_id = %s AND reader_version = %s",
                 [restaurant_id, READER_VERSION],
             )
-            columns = StatusColumns(
-                row.state, row.state_reason, row.checked_at, row.finder_version, row.no_domain_since
-            )
             return Restaurant(
-                id=row.id,
-                name=row.name,
-                city=City(row.city_id, row.city_name, row.country),
-                location=Coordinates(row.lat, row.lng),
-                address=address_of(row.address),
-                website=row.website,
-                status=columns.status(),
-                menus=tuple(menu.menu(dishes[menu.id]) for menu in menus),
+                id=restaurant_id,
+                name=name,
+                city=City(city_id, city, country),
+                location=Coordinates(latitude, longitude),
+                address=address_of(address),
+                website=website,
+                last_check=CheckRow(*check).check() if check[0] else None,
+                menus=tuple(menus),
+                version=version,
                 pages_without_menu=frozenset(pages),
             )
 
@@ -185,24 +144,30 @@ class Restaurants:
         except ExclusionViolation as error:
             raise DuplicateRestaurant(restaurant.name) from error
 
-    def save_status(self, restaurant_id: UUID, seen: Status, status: Status) -> None:
-        """Of all who have seen the same status, in any process, only one succeeds. The others get StaleRestaurant."""
+    def save_state(self, restaurant_id: UUID, state: State) -> None:
+        """Without a new version: a running check can still be saved."""
         with self._pool.connection() as conn:
-            _save_status(conn, restaurant_id, seen, status)
+            conn.execute(
+                "UPDATE restaurants SET state = %s, updated_at = now() WHERE id = %s", [state.value, restaurant_id]
+            )
 
-    def save(self, restaurant: Restaurant, seen: Status) -> None:
-        """`seen`: the status that it had before our change."""
+    def save(self, restaurant: Restaurant) -> Restaurant:
+        """Of all who have loaded the same version, in any process, only one succeeds. The others: StaleRestaurant."""
         try:
             with self._pool.connection() as conn:
-                _save_status(conn, restaurant.id, seen, restaurant.status)
-                conn.execute(
-                    "UPDATE restaurants SET name = %s, website = %s WHERE id = %s",
-                    [restaurant.name, restaurant.website, restaurant.id],
+                saved = conn.execute(
+                    "UPDATE restaurants SET name = %s, website = %s, version = version + 1, updated_at = now() "
+                    "WHERE id = %s AND version = %s",
+                    [restaurant.name, restaurant.website, restaurant.id, restaurant.version],
                 )
+                if not saved.rowcount:
+                    raise StaleRestaurant(restaurant.name)
+                _save_check(conn, restaurant)
                 _save_menus(conn, restaurant)
                 _save_pages_without_menu(conn, restaurant)
         except ExclusionViolation as error:
             raise DuplicateRestaurant(restaurant.name) from error
+        return replace(restaurant, version=restaurant.version + 1)
 
     def branch(self, restaurant: Restaurant) -> Branch:
         with self._pool.connection() as conn:
@@ -219,19 +184,14 @@ class Restaurants:
     def find_copy(self, page_hash: str, url: str, *, not_of: UUID, read_after: datetime) -> MenuFound | None:
         """The same menu, or of the same address if it was read lately: some pages change on every load."""
         with self._pool.connection() as conn:
-            row = (
-                conn.cursor(row_factory=class_row(MenuRow))
-                .execute(
-                    SELECT_MENUS + "WHERE m.reader_version = %(version)s AND (page_hash = %(hash)s "
-                    "OR url = %(url)s AND r.id <> %(own)s AND m.created_at > %(after)s) "
-                    "ORDER BY page_hash = %(hash)s DESC, m.created_at DESC LIMIT 1",
-                    {"version": READER_VERSION, "hash": page_hash, "url": url, "own": not_of, "after": read_after},
-                )
-                .fetchone()
-            )
-            if not row:
-                return None
-            return MenuFound(row.menu(_dishes(conn, [row.id])[row.id]), row.restaurant_name)
+            copy = conn.execute(
+                "SELECT id FROM menus WHERE reader_version = %(version)s AND (page_hash = %(hash)s "
+                "OR url = %(url)s AND restaurant_id <> %(own)s AND created_at > %(after)s) "
+                "ORDER BY page_hash = %(hash)s DESC, created_at DESC LIMIT 1",
+                {"version": READER_VERSION, "hash": page_hash, "url": url, "own": not_of, "after": read_after},
+            ).fetchone()
+            menus = _menus(conn, SQL("m.id = %s"), copy[0]) if copy else []
+        return MenuFound(*menus[0]) if menus else None
 
     def is_page_without_menu(self, page_hash: str, city: City) -> bool:
         """Only in the same city: a menu in foreign money is one too, and that depends on the country."""
@@ -246,12 +206,10 @@ class Restaurants:
     def summaries(self) -> list[Summary]:
         with self._pool.connection() as conn:
             rows = conn.execute(
-                "SELECT id, name, website, state, state_reason, checked_at, finder_version, no_domain_since, "
-                "(SELECT kinds FROM listings l WHERE l.restaurant_id = r.id AND kinds IS NOT NULL "
-                "ORDER BY source, source_id LIMIT 1), "
+                "SELECT r.id, name, website, r.state, c.state, c.reason, c.started_at, c.attributes, r.version, "
                 "(SELECT count(*) FROM menus m JOIN dishes d ON d.menu_id = m.id WHERE m.restaurant_id = r.id), "
                 "EXISTS (SELECT 1 FROM menus m WHERE m.restaurant_id = r.id AND reader_version <> %s) "
-                "FROM restaurants r",
+                "FROM restaurants r LEFT JOIN menu_checks c ON c.restaurant_id = r.id",
                 [READER_VERSION],
             ).fetchall()
         return [
@@ -259,12 +217,13 @@ class Restaurants:
                 key,
                 name,
                 website,
-                StatusColumns(*status).status(),
-                None if kinds is None else tuple(kinds),
+                State(state),
+                CheckRow(*check).check() if check[0] else None,
+                version,
                 dish_count,
                 has_old_reading,
             )
-            for key, name, website, *status, kinds, dish_count, has_old_reading in rows
+            for key, name, website, state, *check, version, dish_count, has_old_reading in rows
         ]
 
     def closest_with_name(self, name: str, city: City, location: Coordinates) -> Known:
@@ -283,26 +242,37 @@ class Restaurants:
         return row
 
 
-def _dishes(conn: Connection[TupleRow], menu_ids: Sequence[UUID]) -> defaultdict[UUID, list[Dish]]:
-    result: defaultdict[UUID, list[Dish]] = defaultdict(list)
-    rows = conn.cursor(row_factory=class_row(DishRow)).execute(
-        b"SELECT " + DISH_COLUMNS.as_bytes(conn) + b" FROM dishes d WHERE menu_id = ANY(%s) ORDER BY d.id",
-        [list(menu_ids)],
+def _menus(conn: Connection[TupleRow], wanted: SQL, key: UUID) -> list[tuple[Menu, str]]:
+    """With the names of their restaurants. In one query, because a check can replace them between two."""
+    rows = conn.cursor(row_factory=class_row(MenuDishRow)).execute(
+        SQL(
+            "SELECT m.url, m.page_hash, m.reader_version, m.language, r.name AS restaurant_name, {columns} "
+            "FROM menus m JOIN restaurants r ON r.id = m.restaurant_id JOIN dishes d ON d.menu_id = m.id "
+            "WHERE {wanted} ORDER BY m.id, d.id"
+        ).format(columns=DISH_COLUMNS, wanted=wanted),
+        [key],
     )
-    for row in rows:
-        result[row.menu_id].append(row.dish())
+    result: list[tuple[Menu, str]] = []
+    for menu_id, group in groupby(rows, key=attrgetter("menu_id")):
+        of_menu = list(group)
+        one = of_menu[0]
+        dishes = tuple(row.dish() for row in of_menu)
+        menu = Menu(menu_id, one.url, one.page_hash, dishes, one.reader_version, one.language)
+        result.append((menu, one.restaurant_name))
     return result
 
 
-def _save_status(conn: Connection[TupleRow], restaurant_id: UUID, seen: Status, status: Status) -> None:
-    before, now = StatusColumns.of(seen), StatusColumns.of(status)
-    saved = conn.execute(
-        "UPDATE restaurants SET state = %s, state_reason = %s, checked_at = %s, finder_version = %s, "
-        "no_domain_since = %s, updated_at = now() WHERE id = %s AND state = %s AND checked_at IS NOT DISTINCT FROM %s",
-        [*astuple(now), restaurant_id, before.state, before.checked_at],
+def _save_check(conn: Connection[TupleRow], restaurant: Restaurant) -> None:
+    if restaurant.last_check is None:
+        conn.execute("DELETE FROM menu_checks WHERE restaurant_id = %s", [restaurant.id])
+        return
+    row = CheckRow.of(restaurant.last_check)
+    conn.execute(
+        "INSERT INTO menu_checks (restaurant_id, state, reason, started_at, attributes) VALUES (%s, %s, %s, %s, %s) "
+        "ON CONFLICT (restaurant_id) DO UPDATE SET state = excluded.state, reason = excluded.reason, "
+        "started_at = excluded.started_at, attributes = excluded.attributes, updated_at = now()",
+        [restaurant.id, row.state, row.reason, row.started_at, Jsonb(row.attributes)],
     )
-    if not saved.rowcount:
-        raise StaleRestaurant(f"{restaurant_id} is not {before.state} any more")
 
 
 def _save_menus(conn: Connection[TupleRow], restaurant: Restaurant) -> None:

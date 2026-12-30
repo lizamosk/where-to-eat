@@ -18,7 +18,7 @@ A search only reads what the worker has saved. It never opens a website and neve
 | Package | What is inside |
 |---|---|
 | `entrypoints/` | `http.py`: the API. `worker.py`: the worker. `application.py` connects everything. `settings.py`, `logs.py` |
-| `application/` | One use case per file: `discover`, `check_menus`, `read_menus`, `import_places`, `work`, `run_job`. |
+| `application/` | One use case per file: `discover`, `check_restaurant`, `read_menus`, `import_places`, `work`, `run_job`. |
 | `adapters/` | The outside world: `postgres/`, `websites.py`, `ai.py`, `overture.py`, `pictures.py` |
 | `domain/` | The rules, with the standard library only |
 
@@ -103,34 +103,52 @@ what it does and why, also when it skips an import or waits.
 3. The AI reads the dishes from the text, or from pictures of the page. A menu too long for one answer is read in halves.
 4. Dishes and prices that are not in the page's text are removed. Pictures can't be checked this way.
 5. Fewer than 5 dishes can be a teaser: then we also follow the links on those pages, and the rest of the website.
-6. If nothing works now, the old menus stay. But if the website is down, gone or blocks us, the state is `failed`.
+6. If nothing works now, the old menus stay in the search until a new menu replaces them.
 
-| State | Meaning | Checked again |
-|---|---|---|
-| `new` | Its website was never checked: a new restaurant, or a new website | Now |
-| `checking` | A check is running | After 6 hours: its process has died |
-| `ready` | It has a menu | After 90 days. After 7, if `READER_VERSION` was raised |
-| `failed` | The last check found no menu. `state_reason` says why | It depends on the reason |
-| `deleted` | No source lists it any more, `state_reason` is `not_listed` | When it is listed again: then it is `new` |
+A restaurant has one of two states:
 
-| Reason | Meaning | Checked again |
+| `restaurants.state` | Meaning |
+|---|---|
+| `active` | A source lists it, so the search finds it: by its dishes, or by its name if we have no menu |
+| `deleted` | No source lists it any more, so it is hidden. It can come back, with its menus and its last check |
+
+How the last check of its menus went is a row in `menu_checks`. The next check replaces it, and a new website deletes it.
+
+| `menu_checks.state` | Meaning | Checked again |
 |---|---|---|
-| `no_menu` | The website works, but has no menu | After 90 days, or when `FINDER_VERSION` is raised |
-| `blocked` | `robots.txt` does not allow us | The same |
-| `website_gone` | No domain in two checks | The same, or with a new website |
-| `unreachable` | No answer or a server error | After 7 days |
+| no row | Never checked | Now. Never, if there is no website and no menu |
+| `running` | A worker is on it | After 6 hours: its process has died |
+| `found` | It ended with a menu | After 90 days. After 7, if `READER_VERSION` was raised |
+| `failed` | It did not, and `reason` says why | It depends on the reason |
+
+| `menu_checks.reason` | Meaning | Checked again |
+|---|---|---|
+| `no_domain` | The domain of the website does not exist | After 7 days, then 14, 28, 56, and then every 90 |
+| `unreachable` | No answer or a server error | The same |
+| `page_missing` | The page of the website does not open: mostly a broken link | After 90 days |
+| `blocked` | `robots.txt` or the server does not allow us | After 90 days |
+| `no_menu` | We read the website, and it has no menu | After 90 days. After 7, if its old menu is of an old `READER_VERSION` |
 | `error` | Our error, or the AI's | After a day |
 
-Only `deleted` hides the dishes. In any other state those we have stay in the search until a new menu replaces them.
+`attributes` has the technical details: the error, how many times in a row the website was down, and the version of the
+finder. To see all restaurants with what happened to them:
+
+```sql
+SELECT r.name, r.website, r.state, c.state AS last_check, c.reason, c.started_at, c.attributes->>'error' AS error
+FROM restaurants r LEFT JOIN menu_checks c ON c.restaurant_id = r.id;
+```
 
 Raise `READER_VERSION` after changing the model or its instructions: every menu is read again, which costs money. Raise
-`FINDER_VERSION` after changing how we find menus: only places without a menu, or with a tiny one, are checked again.
+`FINDER_VERSION` after changing how we find menus: only places whose last check failed, or with a tiny menu, are checked
+again.
 
-**Several pods.** A check starts by changing the state to `checking`, only if it is still the one that was seen when the
-restaurant was chosen: of two pods, one succeeds. In the same way, the result is saved only if the restaurant is still in
-this check, so a late one never overwrites a newer change. A check also holds a Postgres advisory lock with the name of the
-website. Two branches of a chain are then read one after the other, and the second one finds the saved menu of the first. If
-a pod dies, Postgres frees the lock. An import starts by moving its time in `imports`, so only one pod does it.
+**Several pods.** A restaurant has a `version`, and every save of it adds one, except a new `state`. A save is refused if the
+version is not the one that was loaded: of two pods that start a check, one succeeds, and a late result never overwrites a
+newer change.
+
+A check also holds a Postgres advisory lock with the name of the website. Two branches of a chain are then read one after the
+other, and the second one finds the saved menu of the first. If a pod dies, Postgres frees the lock. An import starts by
+moving its time in `imports`, so only one pod does it.
 
 ## Allergens and diets
 
@@ -147,11 +165,12 @@ restaurant from two processes at once.
 | Table | One row is |
 |---|---|
 | `cities` | One of 114 European cities, from GeoNames |
-| `restaurants` | Name, address, coordinates, website, state and its reason. The same name twice within 100 meters is refused |
+| `restaurants` | Name, address, coordinates, website, state. The same name twice within 100 meters is refused |
 | `listings` | A restaurant's ID and kind of place in a source, such as Overture, as of its last import. It can be in several, or twice in one |
 | `imports` | When a source is imported next |
 | `menus` | A menu: address, hash of the page, version of the reader |
 | `dishes` | A dish: English and original name, ingredients, allergens, diets, price |
+| `menu_checks` | The last check of the menus of a restaurant: when, how it ended and why |
 | `pages_without_menu` | A page that the AI has read and that is not a menu, so we don't pay twice |
 | `searches` | One search of the last year |
 | `job_runs` | One run of a job |
@@ -164,14 +183,14 @@ to add one, write its adapter and add it there.
 `overture` gives restaurants, cafes and bars of Valencia from the newest release of Overture Maps, with a confidence above
 0.95. Our corrections of wrong websites are in `overture_corrections.csv`, and they win.
 
-From every source, bars without a website, betting shops and other towns are left out. The same name within 100 meters is
+From every source, bars without a website, caterers, betting shops and other towns are left out. The same name within 100 meters is
 the same restaurant. Still to decide with the second source: whose website wins. Now it is that of the last import, also
 over our corrections, so two sources would overwrite each other every time.
 
 A `deleted` restaurant keeps its row and menus: a place near the confidence limit can come back, and then unchanged pages
 cost no AI. An import without more than half of the restaurants that its source had is refused before it changes anything.
 
-A restaurant without a website has no menu: we don't search the web for it.
+We don't search the web for the website of a restaurant without one.
 
 ## Safety
 

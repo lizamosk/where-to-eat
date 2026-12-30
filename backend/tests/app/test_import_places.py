@@ -24,8 +24,8 @@ def test_import(world):
     ]
     assert astuple(world.import_places(*places)) == (1, 2, 0, 1, 0)
     assert rows(world) == [
-        ("Known", "https://known.example/", "new"),
-        ("Yummy Ramen", "https://yummy.example/?id=1", "new"),
+        ("Known", "https://known.example/", "active"),
+        ("Yummy Ramen", "https://yummy.example/?id=1", "active"),
     ]
     assert world.dishes(known) == ["Soup"]
     before = world.sql("SELECT * FROM restaurants ORDER BY id")
@@ -33,16 +33,15 @@ def test_import(world):
     assert world.sql("SELECT * FROM restaurants ORDER BY id") == before
 
     world.import_places(("Known, a new name", 39.4001, ["https://moved.example/"]))
-    assert rows(world)[0] == ("Known", "https://moved.example/", "new")  # the same ID: the same restaurant
+    assert rows(world)[0] == ("Known", "https://moved.example/", "active")  # the same ID: the same restaurant
 
 
-def test_old_restaurants_get_their_kind(world):
-    """The database before the domain model did not know it, so nothing new was read."""
+def test_a_website_that_comes_later(world):
     world.web.pages = {"/": FOOD}
+    for _ in range(2):
+        world.import_places(("Cafe", 39.4))
+        assert world.read_menus() == ([], {})
     world.import_places(("Cafe", 39.4, [SITE]))
-    world.sql("UPDATE listings SET kinds = NULL")
-    assert world.read_menus() == ([], {})
-    assert world.import_places(("Cafe", 39.4, [SITE])).known == 1
     assert world.read_menus()[0] == ["Cafe: 5 dishes"]
 
 
@@ -61,26 +60,27 @@ def test_places_that_are_gone_are_deleted(world):
 
     assert world.import_places(*stay).deleted == 2
     read = world.named("Read")
-    assert (world.state(read), world.dishes(read)) == ("not_listed", ["Soup"])
+    assert (world.checked(read), world.dishes(read)) == ("found", ["Soup"])
     assert found() == ["Soup Stays"]
     assert world.import_places(*stay).deleted == 0
     world.clock.later(days=100)
     assert world.read_menus() == ([], {})
 
-    asked = len(world.ai.menus)
     assert astuple(world.import_places(*stay, *gone)) == (0, 2, 2, 0, 0)
-    assert {state for *_, state in rows(world)} == {"new"}
-    assert world.read_menus() == (["Read: 1 dishes"], {"unchanged": 1})
+    assert found() == ["Read", "Soup Gone", "Soup Stays"]
+    asked = len(world.ai.menus)
+    assert world.read_menus() == (["Read: 1 dishes"], {"unchanged": 1})  # its last check is 100 days old
     assert len(world.ai.menus) == asked
 
 
 def test_a_restaurant_with_another_id_is_not_deleted(world):
     world.import_places(("Cafe", 39.4), ("Other", 39.5))
     assert astuple(world.import_places(CLOSED, ("Other", 39.5), ("Cafe", 39.4))) == (0, 1, 1, 0, 0)
-    assert rows(world) == [("Cafe", None, "new"), ("Other", None, "new")]
+    assert rows(world) == [("Cafe", None, "active"), ("Other", None, "active")]
 
 
 def test_deleted_while_it_was_read(world):
+    """The AI is paid, so its answer is kept for the day when the restaurant is listed again."""
     world.import_places(("Stays", 39.40), ("Gone", 39.41, [SITE]))
     read = world.ai.read_lines
 
@@ -90,9 +90,8 @@ def test_deleted_while_it_was_read(world):
 
     world.web.pages = {"/": FOOD}
     world.ai.read_menu = delete_then_read
-    assert world.read_menus() == (["Gone: another check or an import was faster"], {"not read": 1})
-    gone = world.named("Gone")
-    assert world.state(gone) == "not_listed" and not world.dishes(gone)
+    assert world.read_menus() == (["Gone: 5 dishes"], {"read": 1})
+    assert [name for name, _, state in rows(world) if state == "deleted"] == ["Gone"]
 
 
 def test_an_import_that_would_delete_most_restaurants_changes_nothing(world):
@@ -126,8 +125,8 @@ def test_several_sources(world):
     assert world.import_places(second, source="other").deleted == 1
     assert [(name, state) for name, _, state in rows(world)] == [
         ("Both", "deleted"),
-        ("First", "new"),
-        ("Second", "new"),
+        ("First", "active"),
+        ("Second", "active"),
     ]
 
 
@@ -142,12 +141,12 @@ def test_our_website_wins(world):
     assert len(world.dishes(fuji)) == 5
     for _ in range(2):
         world.import_places(*places, corrections={"o2": None})
-        assert (world.get(fuji).website, world.state(fuji), world.dishes(fuji)) == (None, "new", [])
+        assert (world.get(fuji).website, world.checked(fuji), world.dishes(fuji)) == (None, None, [])
         assert world.read_menus() == ([], {})
     world.import_places(*places, corrections={"o2": f"{SITE}/right"})
     assert world.read_menus()[0] == ["Fuji: 2 dishes"]
     assert world.import_places(*places, corrections={"o2": f"{SITE}/right"}).new_website == 0
-    assert world.dishes(fuji) == ["Ramen", "Gyoza"] and world.state(world.named("Other")) == "ready"
+    assert world.dishes(fuji) == ["Ramen", "Gyoza"] and world.checked(world.named("Other")) == "found"
 
 
 def test_unknown_city(world):

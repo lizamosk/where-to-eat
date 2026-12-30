@@ -71,7 +71,7 @@ class Work:
         if not due:
             return False
         batch = due[:BATCH]
-        states = Counter(type(one.status).__name__.lower() for one in batch)
+        states = Counter(type(one.last_check).__name__.lower() if one.last_check else "never checked" for one in batch)
         log.info(f"Reading menus of {len(batch)} of {len(due)} restaurants that are due: {_listed(states)}")
         with self._run_job("read-menus") as facts:
             totals = self._read_menus(batch, log.info, stop)

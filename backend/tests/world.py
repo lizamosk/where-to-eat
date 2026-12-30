@@ -1,5 +1,4 @@
 import threading
-from dataclasses import replace
 from pathlib import Path
 from uuid import uuid7
 
@@ -12,7 +11,7 @@ from where_to_eat.adapters.overture import read_places
 from where_to_eat.domain.dish import Dish
 from where_to_eat.domain.geography import Address, Coordinates
 from where_to_eat.domain.menu import READER_VERSION, Menu
-from where_to_eat.domain.restaurant import Checking, New, Restaurant
+from where_to_eat.domain.restaurant import Restaurant
 from where_to_eat.entrypoints.application import Application
 from where_to_eat.entrypoints.http import create_api
 from where_to_eat.entrypoints.settings import Settings
@@ -82,16 +81,20 @@ class World:
         key = self.add(name, **more)
         dishes = tuple(Dish(dish, dish) if isinstance(dish, str) else dish for dish in dishes)
         menu = Menu(uuid7(), url, f"saved {key}", dishes, version)
-        restaurant = replace(self.get(key), status=Checking(self.clock()))
-        self.app.restaurants.save(restaurant.finish_check([menu], [], set()), New())
+        self.app.restaurants.save(self.get(key).start_check(self.clock()).finish_check([menu], [], {}))
         return key
 
     def get(self, key):
         return self.app.restaurants.get(key)
 
-    def state(self, key):
-        """Of a failed one, the reason."""
-        return self.sql("SELECT coalesce(state_reason, state) AS state FROM restaurants WHERE id = %s", key)[0]["state"]
+    def checked(self, key):
+        """How the last check is going or has ended. Of a failed one, the reason. None: never checked."""
+        rows = self.sql("SELECT coalesce(reason, state) AS result FROM menu_checks WHERE restaurant_id = %s", key)
+        return rows[0]["result"] if rows else None
+
+    def waiting(self):
+        """How many wait for a lock in the database."""
+        return self.sql("SELECT count(*) AS n FROM pg_locks WHERE NOT granted")[0]["n"]
 
     def dishes(self, key):
         return [dish.name for menu in self.get(key).menus for dish in menu.dishes]
@@ -100,7 +103,7 @@ class World:
         return [menu.url.removeprefix("https://a.example") for menu in self.get(key).menus]
 
     def check(self, key):
-        return self.app.check_menus(key, self.get(key).status).outcome.name
+        return self.app.check_restaurant(key, self.get(key).version).outcome.name
 
     def read_menus(self, limit=None):
         """The logged lines, and the totals."""

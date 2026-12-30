@@ -1,7 +1,7 @@
 import pytest
 
 from where_to_eat.domain.geography import Address, Coordinates
-from where_to_eat.domain.listing import Listing, is_worth_reading, own_site
+from where_to_eat.domain.listing import Listing, own_site
 from where_to_eat.domain.names import is_generic
 
 BAR = "alcoholic_beverage_venue"
@@ -19,24 +19,13 @@ BAR = "alcoholic_beverage_venue"
         ("Arrocería", None, "restaurant", "El Palmar", True),
         ("Horchatería", None, "restaurant", "València", True),
         ("No town", None, "restaurant", None, True),
+        ("Paella Delivery", "https://b.example/", "food_delivery_service", "Valencia", True),
+        ("Weddings", "https://b.example/", "caterer", "Valencia", False),
     ],
 )
 def test_places_we_want(name, website, kind, town, wanted):
     listing = Listing("o", name, "Valencia", Coordinates(39, 0), (kind,), Address(city=town), website)
     assert listing.is_wanted == wanted
-
-
-@pytest.mark.parametrize(
-    ("name", "kind", "worth"),
-    [
-        ("Small Bar", BAR, False),
-        ("Bar Restaurante Pepe", BAR, True),
-        ("Paella Delivery", "food_delivery_service", False),
-        ("Good Food", "restaurant", True),
-    ],
-)
-def test_worth_reading(name, kind, worth):
-    assert is_worth_reading(name, ["food_and_drink", kind]) == worth
 
 
 def test_own_site():

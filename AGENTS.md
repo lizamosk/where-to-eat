@@ -10,6 +10,9 @@ the task. If it disagrees with this file, this file wins.
 
 - New code looks like the code next to it. Before you add a file, read one of the same kind and its tests, and follow them.
 - One implementation per rule. Look for a maintained library before writing something big yourself.
+- Discuss a new mechanism with a person before you write it: a lock, an isolation level, a cache, a queue, a library, SQL
+  that is harder to read than the queries next to it. It is not forbidden. Say what problem it solves and what the simplest
+  solution is, and agree on one.
 - Remove what your change leaves unused. History belongs in the commit message, not in comments.
 - Code explains itself: a better name or a smaller function comes before a comment. Write a comment or docstring only for
   what the code can't say: a reason, a unit, a fact about the outside world, an example of a tricky rule. Never repeat the
@@ -38,6 +41,8 @@ Imports go one way: `entrypoints` → `application` → `adapters` → `domain`.
 
 - Keep SQL plain and light: types, keys, `NOT NULL`, simple ranges. Business rules live in the core, so changing one needs no
   migration.
+- A column is for a fact with a meaning for the business. Technical details, which nobody is shown and no search uses, go to
+  the JSON column `attributes`.
 - Money is whole cents everywhere, also in the API. Only the website formats it.
 - A comment in a migration is about its schema only, never about who reads the data or how.
 - Never edit a merged migration. Fix data with a job that uses the application's code, not with SQL by hand.

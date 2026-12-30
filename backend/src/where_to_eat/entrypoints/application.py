@@ -15,7 +15,7 @@ from where_to_eat.adapters.postgres.listings import Listings
 from where_to_eat.adapters.postgres.locks import Locks
 from where_to_eat.adapters.postgres.restaurants import Restaurants
 from where_to_eat.adapters.websites import Resolve, Websites, addresses_of
-from where_to_eat.application.check_menus import CheckMenus
+from where_to_eat.application.check_restaurant import CheckRestaurant
 from where_to_eat.application.discover import Discover
 from where_to_eat.application.import_places import ImportPlaces
 from where_to_eat.application.read_menus import ReadMenus
@@ -57,9 +57,9 @@ class Application:
         return Discover(self.cities, self.dishes, self._ai, self._history, self._clock)
 
     @cached_property
-    def check_menus(self) -> CheckMenus:
+    def check_restaurant(self) -> CheckRestaurant:
         locks = Locks(self._settings.database_url)
-        return CheckMenus(self.restaurants, self._websites, self._ai, self._clock, locks)
+        return CheckRestaurant(self.restaurants, self._websites, self._ai, self._clock, locks)
 
     @cached_property
     def import_places(self) -> ImportPlaces:
@@ -67,7 +67,7 @@ class Application:
 
     @cached_property
     def read_menus(self) -> ReadMenus:
-        return ReadMenus(self.restaurants, self.check_menus, self._clock, self._settings.max_workers)
+        return ReadMenus(self.restaurants, self.check_restaurant, self._clock, self._settings.max_workers)
 
     @cached_property
     def work(self) -> Work:
