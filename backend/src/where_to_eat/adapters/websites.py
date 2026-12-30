@@ -1,10 +1,12 @@
 import ipaddress
 import socket
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime
 from functools import lru_cache
+from time import monotonic
 from urllib.parse import urljoin
 
+import httpcore2
 import httpx2
 from bs4 import BeautifulSoup, Tag
 from protego import Protego
@@ -44,8 +46,14 @@ def addresses_of(host: str) -> list[str]:
 
 
 class Websites:
-    def __init__(self, transport: httpx2.BaseTransport | None = None, resolve: Resolve = addresses_of) -> None:
+    def __init__(
+        self,
+        transport: httpx2.BaseTransport | None = None,
+        resolve: Resolve = addresses_of,
+        max_seconds: float = 300,
+    ) -> None:
         self._resolve = resolve
+        self._max_seconds = max_seconds
         self._rules = lru_cache(maxsize=100)(self._ask_rules)
         self._http = httpx2.Client(
             transport=transport,
@@ -73,21 +81,32 @@ class Websites:
     def _download(self, url: str) -> tuple[str, str, bytes]:
         with self._http.stream("GET", url) as response:
             response.raise_for_status()
-            body = bytearray()
-            for chunk in response.iter_bytes():
-                body += chunk
-                if len(body) > MAX_BYTES:
-                    raise ValueError("the file is too big")
+            body = self._beginning(response, MAX_BYTES)
+            if len(body) > MAX_BYTES:
+                raise ValueError("the file is too big")
             kind = response.headers.get("content-type", "").split(";")[0]
             if b"%PDF-" in body[:1024]:  # some servers send PDFs with a wrong type
                 kind = "application/pdf"
-            return str(response.url), kind, bytes(body)
+            return str(response.url), kind, body
+
+    def _beginning(self, response: httpx2.Response, limit: int) -> bytes:
+        """Stops soon after the limit, so a longer answer is a bit longer than the limit."""
+        end = monotonic() + self._max_seconds
+        body = bytearray()
+        for chunk in response.iter_bytes():
+            body += chunk
+            if len(body) > limit:
+                break
+            if monotonic() > end:  # the timeout of the client is only for each part
+                raise httpx2.ReadTimeout("the website is too slow", request=response.request)
+        return bytes(body)
 
     def _only_public(self, request: httpx2.Request) -> None:
         """Links come from the internet, so they must not lead into our own network."""
         for address in self._resolve(request.url.host):
             if not ipaddress.ip_address(address).is_global:
                 raise WebsiteError(f"Blocked address: {request.url}")
+        request.extensions["trace"] = _check_connection
 
     def _only_allowed(self, request: httpx2.Request) -> None:
         url = request.url
@@ -99,11 +118,21 @@ class Websites:
 
     def _ask_rules(self, site: str, _day: date) -> Protego:
         """Asked once a day. No file: everything is allowed. A server error: we don't know, so we don't read."""
-        response = self._http.get(f"{site}/robots.txt", extensions={"robots": True})
-        if response.status_code >= 500:
-            response.raise_for_status()
-        text = response.content[:MAX_RULES].decode("utf-8-sig", "replace") if response.is_success else ""
-        return Protego.parse(text)
+        with self._http.stream("GET", f"{site}/robots.txt", extensions={"robots": True}) as response:
+            if response.status_code >= 500:
+                response.raise_for_status()
+            body = self._beginning(response, MAX_RULES) if response.is_success else b""
+        return Protego.parse(body[:MAX_RULES].decode("utf-8-sig", "replace"))
+
+
+def _check_connection(event: str, info: Mapping[str, object]) -> None:
+    """Before anything is sent: the host can have another address now than when we checked it."""
+    stream = info.get("return_value")
+    if event == "connection.connect_tcp.complete" and isinstance(stream, httpcore2.NetworkStream):
+        address = stream.get_extra_info("server_addr")[0]
+        if not ipaddress.ip_address(address).is_global:
+            stream.close()
+            raise WebsiteError(f"Blocked address: {address}")
 
 
 def _bad_status(error: httpx2.HTTPStatusError) -> WebsiteError:
