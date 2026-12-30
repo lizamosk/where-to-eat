@@ -1,7 +1,7 @@
 import pytest
 
 from where_to_eat.domain.geography import Address, Coordinates
-from where_to_eat.domain.listing import Listing, own_site
+from where_to_eat.domain.listing import Listing, own_site, site_from_emails
 from where_to_eat.domain.names import is_generic
 
 BAR = "alcoholic_beverage_venue"
@@ -31,6 +31,21 @@ def test_places_we_want(name, website, kind, town, wanted):
 def test_own_site():
     assert own_site(["", "https://facebook.com/k", "https://known.example/#menu"]) == "https://known.example/"
     assert own_site(["https://m.facebook.com/k", "ftp://a.example", "https://glovoapp.com/a"]) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "emails", "site"),
+    [
+        ("Bar L'Hostalet", ["Info@BarHostalet.es "], "http://barhostalet.es/"),
+        ("Café Mamá", ["x@gmail.com", "hola@elcafedemama.com"], "http://elcafedemama.com/"),
+        ("Horno Rozalén", ["horno@gmx.es"], None),  # of a provider, not of the restaurant
+        ("Bar Valencia", ["bar@hotelvalencia.example"], None),  # only says the city and the kind of place
+        ("Rozalén", ["rozalen", "a@b@rozalen", "x@rozalen .es", "x@facebook.com"], None),
+        ("Rozalén", [], None),
+    ],
+)
+def test_site_from_emails(name, emails, site):
+    assert site_from_emails(name, "Valencia", emails) == site
 
 
 def test_names():

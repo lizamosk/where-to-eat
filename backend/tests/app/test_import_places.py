@@ -45,6 +45,15 @@ def test_a_website_that_comes_later(world):
     assert world.read_menus()[0] == ["Cafe: 5 dishes"]
 
 
+def test_website_from_an_email(world):
+    emails = ["info@hostalet.example"]
+    world.import_places(
+        ("El Hostalet", 39.4, [], "alcoholic_beverage_venue", "Valencia", None, emails),
+        ("Hostalet", 39.41, [SITE], "restaurant", "Valencia", None, emails),
+    )
+    assert rows(world) == [("El Hostalet", "http://hostalet.example/", "active"), ("Hostalet", SITE, "active")]
+
+
 def test_places_that_are_gone_are_deleted(world):
     def found():
         answer = world.discover()

@@ -295,6 +295,27 @@ def test_links_on_a_hub_page_are_followed(world):
     assert "/carta/comidas" in world.web.asked and world.ai.read.count("Sopa") == 2 and len(world.ai.read) == 3
 
 
+def test_menu_without_the_word_menu(world):
+    world.web.pages = {"/": "<p>Hola</p><a href='/pizzas'>Pizzas</a><a href='/blog'>Blog</a>", "/pizzas": FOOD}
+    cafe = world.add()
+    world.check(cafe)
+    assert world.urls(cafe) == ["/pizzas"] and "/blog" not in world.web.asked
+
+
+def test_site_that_is_a_casino_now(world):
+    """It costs nothing, its links are not followed, and the menus of the restaurant stay."""
+    casino = (
+        "<p>Casino, slot, ruleta, jackpot</p>" * 5 + "<img src='/a.jpg'><a href='/pizza'>Pizza</a>" + links_to("/menu")
+    )
+    world.web.pages = {"/": casino, "/pizza": FOOD, "/menu": 503}
+    new, known = world.add(), world.add_with_menu("Cafe B", "Soup", at=(39.5, -0.3))
+    for cafe in (new, known):
+        world.check(cafe)
+        assert world.checked(cafe) == "no_menu" and "somebody else" in world.get(cafe).last_check.error
+    assert world.ai.read == [] and world.dishes(known) == ["Soup"]
+    assert not {"/a.jpg", "/pizza", "/menu"} & set(world.web.asked)
+
+
 def test_links_of_links_are_not_followed(world):
     world.web.pages = {
         "/": links_to("/carta"),

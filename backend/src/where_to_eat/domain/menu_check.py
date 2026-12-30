@@ -84,7 +84,8 @@ class MenuCheck:
     def further_links(self) -> list[str]:
         if not has_few_dishes([*self.found, *self.group.menus]):
             return []
-        return self.branch.further_links(self.group.links, self.tried_urls)
+        has_dishes = bool(self.found or self.group.menus)
+        return self.branch.further_links(self.group.links, self.tried_urls, has_dishes=has_dishes)
 
     def known_answer(self, page_hash: str, url: str) -> Answer | None:
         """An unchanged page must be read again if another model or instructions read it."""
