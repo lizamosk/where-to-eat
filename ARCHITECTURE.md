@@ -175,8 +175,9 @@ A restaurant without a website has no menu: we don't search the web for it.
 
 ## Safety
 
-- Links come from the internet, so an address in a private network is never opened, also after a redirect.
-- Files up to 30 MB, 8 files per page and 20 pictures per menu.
+- Links come from the internet, so an address in a private network is never opened, also after a redirect. It is checked
+  again after connecting, before anything is sent: its owner can change it in between.
+- Files up to 30 MB and 5 minutes, 8 files per page and 20 pictures per menu. Of `robots.txt`, the first 500 KB.
 - A source has up to 100,000 places, because all of them are in memory.
 - The spending limit is the one of the key at OpenRouter. When it is used, the worker waits and searches answer 429.
 

@@ -22,7 +22,7 @@ def links_to(*addresses):
 
 
 class FakeWeb(httpx2.BaseTransport):
-    """Pages by path, on every host. A page is HTML, "->address", bytes, a status, an error, or a function."""
+    """Pages by path, on every host. A page is HTML, "->address", bytes, a status, an error, a response, or a function."""
 
     def __init__(self):
         self.pages = {}
@@ -36,6 +36,8 @@ class FakeWeb(httpx2.BaseTransport):
             page = page()
         if isinstance(page, Exception):
             raise page
+        if isinstance(page, httpx2.Response):
+            return page
         if isinstance(page, int):
             return httpx2.Response(page)
         if isinstance(page, bytes):  # no content type on purpose: some servers forget it

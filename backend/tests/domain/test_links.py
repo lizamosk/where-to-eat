@@ -1,4 +1,5 @@
 from copy import deepcopy
+from time import perf_counter
 
 import pytest
 
@@ -9,6 +10,7 @@ from where_to_eat.domain.page import (
     Candidate,
     File,
     is_side_menu,
+    menu_files,
     menu_links,
     parents,
     without_repeated_files,
@@ -190,3 +192,10 @@ def test_same_file_on_two_pages():
     kept = [(one.url, [file.body for file in one.files]) for one in without_repeated_files(pages)]
     assert pages == before
     assert kept == [("a", [b"1"]), ("b", [b"2"]), ("d", [b"3"])]
+
+
+def test_long_number_does_not_stop_the_worker():
+    """A search for prices holds all threads."""
+    started_at = perf_counter()
+    menu_files(page("1" * 20_000))
+    assert perf_counter() - started_at < 1
