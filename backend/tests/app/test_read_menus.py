@@ -2,6 +2,8 @@ import httpx2
 import pytest
 
 from tests.fakes import FOOD, NO_DOMAIN, SITE
+from where_to_eat.adapters.postgres.restaurants import StaleRestaurant
+from where_to_eat.domain.restaurant import Checking, New
 
 NOTHING = ([], {})
 
@@ -35,7 +37,7 @@ def test_ai_limit_stops_the_others(world):
     keys = [world.add(f"Cafe {i}", at=(39 + i, 0)) for i in range(3)]
     lines, totals = world.read_menus()
     assert (len(lines), totals) == (1, {"failed": 1, "not read": 2})
-    assert sorted(world.state(key) for key in keys) == ["failed", "new", "new"]
+    assert sorted(world.state(key) for key in keys) == ["error", "new", "new"]
 
 
 def test_one_bad_restaurant_does_not_stop_the_others(world):
@@ -109,13 +111,27 @@ def test_changed_while_it_was_read(world):
     read = world.ai.read_lines
 
     def change_then_read(parts):
-        world.app.restaurants.save(world.get(cafe).change_website(f"{SITE}/new"))
+        world.import_places(("Cafe A", 39.4, [f"{SITE}/new"]))
         return read(parts)
 
     world.web.pages = {"/": FOOD}
     world.ai.read_menu = change_then_read
-    assert world.read_menus() == (["Cafe A: it was changed while we read its menu"], {"not read": 1})
+    assert world.read_menus() == (["Cafe A: another check or an import was faster"], {"not read": 1})
     assert world.get(cafe).website == f"{SITE}/new" and world.state(cafe) == "new" and not world.dishes(cafe)
+
+
+def test_check_that_died(world):
+    """Its pod is gone, so nobody saves how it ended: after an hour another one checks the restaurant."""
+    world.web.pages = {"/": FOOD}
+    cafe = world.add()
+    world.app.restaurants.start_check(cafe, New(), Checking(world.clock()))
+    slow = world.get(cafe)
+    assert world.read_menus() == NOTHING
+    world.clock.later(hours=1)
+    assert world.read_menus()[0] == ["Cafe A: 5 dishes"]
+    with pytest.raises(StaleRestaurant):  # it was only slow
+        world.app.restaurants.save(slow.fail_check([]), slow.status)
+    assert world.state(cafe) == "ready"
 
 
 def test_all_cities(world):

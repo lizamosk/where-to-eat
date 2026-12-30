@@ -21,7 +21,7 @@ def test_import(world):
     ]
     assert astuple(world.import_places(*places)) == (1, 2, 0, 1, 0)
     assert rows(world) == [
-        ("Known", "https://known.example/", "ready"),
+        ("Known", "https://known.example/", "new"),
         ("Yummy Ramen", "https://yummy.example/?id=1", "new"),
     ]
     assert world.dishes(known) == ["Soup"]
@@ -30,7 +30,7 @@ def test_import(world):
     assert world.sql("SELECT * FROM restaurants ORDER BY id") == before
 
     world.import_places(("Known, a new name", 39.4001, ["https://moved.example/"]))
-    assert rows(world)[0] == ("Known", "https://moved.example/", "ready")  # the same ID: the same restaurant
+    assert rows(world)[0] == ("Known", "https://moved.example/", "new")  # the same ID: the same restaurant
 
 
 def test_old_restaurants_get_their_kind(world):

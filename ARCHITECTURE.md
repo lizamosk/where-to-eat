@@ -26,7 +26,7 @@ The domain:
 
 | File | Rules |
 |---|---|
-| `restaurant.py` | A restaurant, the states of its menu check, when it is checked again |
+| `restaurant.py` | A restaurant, its states, when it is checked again |
 | `menu_check.py` | What one check of a website has learned, and what to read next |
 | `menu.py`, `dish.py` | Menus, repeated menus, dishes, money, allergens, diets |
 | `reading.py` | What we believe of the AI's answer |
@@ -77,20 +77,29 @@ A diet must be marked on the menu or be in the dish's name. An ingredient is not
 
 | State | Meaning | Checked again |
 |---|---|---|
-| `new` | Never checked | Now |
+| `new` | Its website was never checked: a new restaurant, or a new website | Now |
+| `checking` | A check is running | After an hour: its process has died |
 | `ready` | It has a menu | After 90 days, or when `READER_VERSION` is raised |
+| `failed` | The last check found no menu. `state_reason` says why | It depends on the reason |
+
+| Reason | Meaning | Checked again |
+|---|---|---|
 | `no_menu` | The website works, but has no menu | After 90 days, or when `FINDER_VERSION` is raised |
 | `blocked` | `robots.txt` does not allow us | The same |
 | `website_gone` | No domain in two checks, a day apart | The same, or with a new website |
 | `unreachable` | No answer or a server error | Next time |
-| `failed` | Our error, or the AI's | Next time |
+| `error` | Our error, or the AI's | Next time |
+
+The state says nothing about the dishes: those we have stay in the search until a new menu replaces them.
 
 Raise `READER_VERSION` after changing the model or its instructions: every menu is read again, which costs money. Raise
 `FINDER_VERSION` after changing how we find menus: only places without a menu, or with a tiny one, are checked again.
 
-**Several pods.** A check holds a Postgres advisory lock with the name of the website. Two branches of a chain are then read
-one after the other, and the second one finds the saved menu of the first. If a pod dies, Postgres frees the lock. Every
-save also compares `revision`, so a late one never overwrites a newer change.
+**Several pods.** A check starts by changing the state to `checking`, only if it is still the one that was seen when the
+restaurant was chosen: of two pods, one succeeds. In the same way, the result is saved only if the restaurant is still in
+this check, so a late one never overwrites a newer change. A check also holds a Postgres advisory lock with the name of the
+website. Two branches of a chain are then read one after the other, and the second one finds the saved menu of the first. If
+a pod dies, Postgres frees the lock.
 
 ## Allergens and diets
 
@@ -106,7 +115,7 @@ database can refuse the same restaurant from two processes at once.
 | Table | One row is |
 |---|---|
 | `cities` | One of 114 European cities, from GeoNames |
-| `restaurants` | Name, address, coordinates, website, state. The same name twice within 100 meters is refused |
+| `restaurants` | Name, address, coordinates, website, state and its reason. The same name twice within 100 meters is refused |
 | `listings` | A restaurant's ID and kind of place in a source, such as Overture. It can be in several, or twice in one |
 | `menus` | A menu: address, hash of the page, version of the reader |
 | `dishes` | A dish: English and original name, ingredients, allergens, diets, price |

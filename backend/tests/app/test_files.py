@@ -106,4 +106,4 @@ def test_long_menu_that_cannot_be_split(world, page, calls):
     cafe = world.add()
     with pytest.raises(AiError, match="too long"):
         world.check(cafe)
-    assert world.state(cafe) == "failed" and len(world.ai.menus) == calls
+    assert world.state(cafe) == "error" and len(world.ai.menus) == calls

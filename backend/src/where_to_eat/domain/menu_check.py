@@ -1,6 +1,5 @@
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 from enum import Enum, auto
 from uuid import UUID
 
@@ -14,7 +13,6 @@ class Outcome(Enum):
     READ = auto()
     UNCHANGED = auto()
     NOTHING_READ = auto()  # old menus stay
-    LATE = auto()  # changed during the check, so nothing is saved
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,8 +158,8 @@ class MenuCheck:
         old = {menu.id for menu in self.restaurant.menus}
         return Outcome.UNCHANGED if all(menu.id in old for menu in self.found) else Outcome.READ
 
-    def finish(self, started_at: datetime) -> Restaurant:
-        return self.restaurant.finish_check(started_at, self.found, self.pages_without_menu, self.problems)
+    def finish(self) -> Restaurant:
+        return self.restaurant.finish_check(self.found, self.pages_without_menu, self.problems)
 
     def better_named(self, restaurant: Restaurant) -> Restaurant:
         return restaurant.with_name_from(

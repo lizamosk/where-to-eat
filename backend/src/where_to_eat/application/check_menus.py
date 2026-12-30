@@ -30,7 +30,7 @@ from where_to_eat.domain.page import (
     menu_links,
     parents,
 )
-from where_to_eat.domain.restaurant import Problem, Restaurant
+from where_to_eat.domain.restaurant import Problem, Restaurant, Status, start_check
 
 log = logging.getLogger(__name__)
 
@@ -67,15 +67,19 @@ class CheckMenus:
         self._clock = clock
         self._locks = locks
 
-    def __call__(self, restaurant_id: UUID) -> Checked:
+    def __call__(self, restaurant_id: UUID, seen: Status) -> Checked:
+        """`seen`: its status when it was chosen. StaleRestaurant: another check or an import was faster."""
+        checking = start_check(seen, self._clock())
+        self._restaurants.start_check(restaurant_id, seen, checking)
         # One check at a time for a website. Branches of a chain have the same menus,
         # so the second one finds the saved menu of the first and does not pay the AI again
-        restaurant = self._restaurants.get(restaurant_id)
-        with self._locks.hold(restaurant.website_host or str(restaurant.id)):
-            return self._check(self._restaurants.get(restaurant_id))
+        with self._locks.hold(self._restaurants.get(restaurant_id).website_host or str(restaurant_id)):
+            restaurant = self._restaurants.get(restaurant_id)
+            if restaurant.status != checking:  # changed while we waited
+                raise StaleRestaurant(restaurant.name)
+            return self._check(restaurant)
 
     def _check(self, restaurant: Restaurant) -> Checked:
-        started_at = self._clock()
         check = MenuCheck.start(restaurant, self._restaurants.branch(restaurant))
         try:
             check, groups = self._website_groups(check)
@@ -84,13 +88,11 @@ class CheckMenus:
             check = self._read_group(check.saved_links, check)
             if check.error:
                 raise check.error
-            done = self._restaurants.save(check.finish(started_at))
-        except StaleRestaurant:
-            log.warning("%s: a late menu is not saved", restaurant.name)
-            return Checked(restaurant, Outcome.LATE)
+            done = check.finish()
+            self._restaurants.save(done, restaurant.status)
         except BaseException:
             with suppress(StaleRestaurant):
-                self._restaurants.save(restaurant.fail_check(started_at, check.pages_without_menu))
+                self._restaurants.save(restaurant.fail_check(check.pages_without_menu), restaurant.status)
             raise
         return Checked(self._save_name(done, check), check.outcome)
 
@@ -99,10 +101,13 @@ class CheckMenus:
         if named is restaurant:
             return restaurant
         try:
-            return self._restaurants.save(named)
+            self._restaurants.save(named, restaurant.status)
         except DuplicateRestaurant:
             log.warning("%s is also %s", restaurant.id, named.name)
             return restaurant
+        except StaleRestaurant:  # its menu is saved, only the name is not
+            return restaurant
+        return named
 
     def _website_groups(self, check: MenuCheck) -> tuple[MenuCheck, list[list[str]]]:
         if not (site := check.restaurant.website):
