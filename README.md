@@ -83,6 +83,41 @@ one in `overture_corrections.csv` and import again.
 | `MAX_WORKERS` | `10` | Restaurants that `read-menus` checks at the same time |
 | `API_URL` | `http://127.0.0.1:5001` | For the website: the address of the API |
 
+## Statistics
+
+Every search and every run of `import-overture` and `read-menus` is saved, see [ARCHITECTURE.md](ARCHITECTURE.md#statistics). With the database of
+Compose:
+
+```bash
+docker compose exec db psql -U postgres where_to_eat
+```
+
+Searches per day, by how they ended:
+
+```sql
+SELECT created_at::date AS day, result, count(*) FROM searches GROUP BY day, result ORDER BY day DESC, result;
+```
+
+Dishes that people often search and don't find:
+
+```sql
+SELECT lower(dish) AS dish, count(*) FROM searches WHERE result IN ('weak_only', 'maybe_only', 'nothing')
+GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20;
+```
+
+Slow searches, and how much of the time the AI took:
+
+```sql
+SELECT created_at, city, dish, total_ms, attributes->>'ai_ms' AS ai_ms FROM searches
+WHERE total_ms > 3000 ORDER BY total_ms DESC LIMIT 20;
+```
+
+The last runs of the jobs:
+
+```sql
+SELECT created_at, job, total_ms, attributes FROM job_runs ORDER BY created_at DESC LIMIT 10;
+```
+
 ## Tests
 
 The backend tests start their own Postgres in Docker. The websites and the AI are fake, and any other connection fails.

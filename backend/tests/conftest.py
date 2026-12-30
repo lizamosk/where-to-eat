@@ -53,7 +53,7 @@ def database(postgres):
 @pytest.fixture
 def world(database, tmp_path):
     with psycopg.connect(database) as conn:
-        conn.execute("TRUNCATE restaurants CASCADE")
+        conn.execute("TRUNCATE restaurants, searches, job_runs CASCADE")
     world = World(database, tmp_path)
     yield world
     world.close()

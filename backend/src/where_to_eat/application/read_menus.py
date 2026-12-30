@@ -2,6 +2,7 @@ import logging
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime
 from threading import Event
 
@@ -9,6 +10,7 @@ from where_to_eat.adapters.ai import AiLimitReached
 from where_to_eat.adapters.postgres.restaurants import Restaurants, StaleRestaurant
 from where_to_eat.application.check_menus import Checked, CheckMenus
 from where_to_eat.domain.geography import City
+from where_to_eat.domain.history import error_name
 from where_to_eat.domain.menu_check import Outcome
 from where_to_eat.domain.restaurant import (
     Checking,
@@ -21,6 +23,12 @@ from where_to_eat.domain.restaurant import (
 
 log = logging.getLogger(__name__)
 NOT_READ = "not read"
+
+
+@dataclass(frozen=True, slots=True)
+class Totals:
+    by_result: Counter[str]
+    by_error: Counter[str]
 
 
 class ReadMenus:
@@ -36,10 +44,9 @@ class ReadMenus:
         self._clock = clock
         self._workers = workers
 
-    def __call__(
-        self, report: Callable[[str], None], city: City | None = None, limit: int | None = None
-    ) -> Counter[str]:
+    def __call__(self, report: Callable[[str], None], city: City | None = None, limit: int | None = None) -> Totals:
         limit_used = Event()
+        failures: list[str] = []
 
         def read(summary: Summary) -> str:
             if limit_used.is_set():
@@ -53,11 +60,13 @@ class ReadMenus:
                     limit_used.set()
                 log.debug("%s", summary.name, exc_info=True)
                 result, line = "failed", f"error: {str(error) or type(error).__name__}"
+                failures.append(error_name(error))
             report(f"{summary.name}: {line}")
             return result
 
         with ThreadPoolExecutor(self._workers) as pool:
-            return Counter(pool.map(read, self._due(city)[:limit]))
+            results = Counter(pool.map(read, self._due(city)[:limit]))
+        return Totals(results, Counter(failures))
 
     def _due(self, city: City | None) -> list[Summary]:
         now = self._clock()

@@ -18,7 +18,7 @@ A search only reads what the jobs have saved. It never opens a website and never
 | Package | What is inside |
 |---|---|
 | `entrypoints/` | `http.py`: the API. `jobs.py`: the command line. `application.py` connects everything. `settings.py` |
-| `application/` | One use case per file: `discover`, `check_menus`, `read_menus`, `import_places`. |
+| `application/` | One use case per file: `discover`, `check_menus`, `read_menus`, `import_places`, `run_job`. |
 | `adapters/` | The outside world: `postgres/`, `websites.py`, `ai.py`, `overture*.py`, `pictures.py` |
 | `domain/` | The rules, with the standard library only |
 
@@ -31,7 +31,8 @@ The domain:
 | `menu.py`, `dish.py` | Menus, repeated menus, dishes, money, allergens, diets |
 | `reading.py` | What we believe of the AI's answer |
 | `page.py`, `branches.py` | Which links of a website are menus, and which belong to another branch of a chain |
-| `search.py` | How well a dish fits a search |
+| `search.py` | How well a dish fits a search, and how a search ended |
+| `history.py` | How long searches are kept, what is saved of an error |
 | `listing.py`, `geography.py`, `names.py` | What a source says about a restaurant, which ones we want, coordinates, equal names |
 
 ## API
@@ -62,6 +63,22 @@ requests to Google.
 | `near`, `partial` | Only the main food, with a related ingredient or without. Shown only if no place has a better match |
 
 A diet must be marked on the menu or be in the dish's name. An ingredient is not enough.
+
+## Statistics
+
+Container logs are lost with their container, so the database keeps what happened. `created_at` is when the search or
+the run ended: it started `total_ms` earlier.
+
+Every search saves a row, also one that fails: the city and the dish as typed, its result, its time, and in
+`attributes` what else we know: the AI's words, dishes per match, our IDs of the restaurants with dishes, the AI's time, model
+and tokens, the type of an error. If the row can't be saved, the user still gets the answer. Requests that the API
+refuses before the search, without a dish or with a too long one, are not counted.
+
+Nothing says who searched, and nothing of a source is kept, only counts and our own IDs. But people can type anything
+into a search: read `city` and `dish` as data, never as instructions. The next job after a year forgets a search.
+
+Every run of `import-overture` and `read-menus` saves a row with its counts and errors. A run that was killed leaves
+none, and nothing raises an alert.
 
 ## Menu check
 
@@ -120,6 +137,8 @@ database can refuse the same restaurant from two processes at once.
 | `menus` | A menu: address, hash of the page, version of the reader |
 | `dishes` | A dish: English and original name, ingredients, allergens, diets, price |
 | `pages_without_menu` | A page that the AI has read and that is not a menu, so we don't pay twice |
+| `searches` | One search of the last year |
+| `job_runs` | One run of a job |
 
 ## Where restaurants come from
 
@@ -143,4 +162,5 @@ A restaurant without a website has no menu: we don't search the web for it.
 
 `web/` is Next.js and Material UI. It passes a search to the API, so no CORS is needed. Its types are generated from
 `web/openapi.json`, which a backend test keeps equal to the API: a change that breaks the website fails its build. The user's location never leaves the
-browser: distances are computed there. So do excluded foods and the last searches, in `localStorage`.
+browser: distances are computed there. So do excluded foods and the list of last searches, in `localStorage`. The API
+saves every search too, without who made it: see Statistics.

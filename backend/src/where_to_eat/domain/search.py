@@ -1,7 +1,8 @@
 import re
-from collections.abc import Iterable
+from collections import Counter
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
-from enum import IntEnum
+from enum import IntEnum, StrEnum
 from uuid import UUID
 
 from where_to_eat.domain.dish import Dish
@@ -110,7 +111,7 @@ class PlaceWithDishes:
 def best_first(places: Iterable[PlaceWithDishes]) -> list[PlaceWithDishes]:
     """With a real match anywhere, the weak ones are dropped."""
     places = list(places)
-    if any(dish.match <= Match.SIMILAR for place in places for dish in place.dishes):
+    if _has_real_match(places):
         places = [
             replace(place, dishes=tuple(dish for dish in place.dishes if dish.match <= Match.ALTERNATIVE))
             for place in places
@@ -121,3 +122,30 @@ def best_first(places: Iterable[PlaceWithDishes]) -> list[PlaceWithDishes]:
         if place.dishes
     ]
     return sorted(places, key=lambda place: place.dishes[0].match)
+
+
+def _has_real_match(places: Iterable[PlaceWithDishes]) -> bool:
+    return any(dish.match <= Match.SIMILAR for place in places for dish in place.dishes)
+
+
+class SearchResult(StrEnum):
+    FOUND = "found"
+    WEAK_ONLY = "weak_only"
+    MAYBE_ONLY = "maybe_only"
+    NOTHING = "nothing"
+    NOT_A_DISH = "not_a_dish"
+    UNKNOWN_CITY = "unknown_city"
+    AI_LIMIT = "ai_limit"
+    AI_FAILED = "ai_failed"
+    ERROR = "error"
+
+
+def result_of(places: Sequence[PlaceWithDishes], maybe: Sequence[Place]) -> SearchResult:
+    if places:
+        return SearchResult.FOUND if _has_real_match(places) else SearchResult.WEAK_ONLY
+    return SearchResult.MAYBE_ONLY if maybe else SearchResult.NOTHING
+
+
+def dishes_by_match(places: Iterable[PlaceWithDishes]) -> dict[str, int]:
+    matches = Counter(dish.match for place in places for dish in place.dishes)
+    return {match.name.lower(): matches[match] for match in Match}
