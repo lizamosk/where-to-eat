@@ -1,4 +1,4 @@
-# Everything on your computer, and the check of the images in CI. Production is in another repository
+# The API and the database on your computer, and the check of the images in CI. Production is in another repository
 name: where-to-eat
 
 x-healthcheck: &often-at-the-start
@@ -39,8 +39,9 @@ services:
       db: { condition: service_healthy }
     stop_grace_period: 5m
 
-  web:
-    build: web
+  frontend:
+    profiles: [frontend]  # only in CI: on your computer `npm run dev` reloads each change
+    build: frontend
     environment:
       API_URL: http://api:5001
     ports: ["127.0.0.1:3000:3000"]

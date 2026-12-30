@@ -54,12 +54,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: git diff --exit-code --diff-filter=a HEAD^1 -- migrations
 
-  web:
+  frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: web
+        working-directory: frontend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,13 +68,13 @@ jobs:
         with:
           node-version: 26
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - name: Install
         run: npm ci
       - name: API types are up to date
         if: ${{ !cancelled() }}
         run: npm run types && git diff --exit-code lib/api-types.ts
-      - name: Lint (eslint)
+      - name: Lint (eslint, prettier)
         if: ${{ !cancelled() }}
         run: npm run lint
       - name: Tests (vitest)
@@ -89,6 +89,7 @@ jobs:
     timeout-minutes: 15
     env:
       AI_API_KEY: not-a-real-key
+      COMPOSE_PROFILES: frontend  # also the website
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

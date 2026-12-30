@@ -1,0 +1,95 @@
+@use "shared" as *;
+
+// The styles of a component have no layer, so they win over both
+@layer mui, global;
+
+@layer global {
+  body {
+    line-height: 1.45;
+    font-variant-numeric: lining-nums;
+    overflow-anchor: none; // the virtual list corrects the scroll itself: twice is too far
+  }
+
+  ::selection {
+    background: $rice;
+    color: $text;
+  }
+
+  :focus-visible {
+    outline: 3px solid $text;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation: none !important;
+    }
+  }
+
+  .MuiTypography-h1,
+  .MuiTypography-h2,
+  .MuiTypography-h3 {
+    @include display-font;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+
+  .MuiTypography-h1 {
+    font-size: 35px;
+    line-height: 1.03;
+    letter-spacing: -0.015em;
+  }
+
+  .MuiTypography-h2 {
+    font-size: 24px;
+    line-height: 1.15;
+  }
+
+  .MuiTypography-h3 {
+    font-size: 18px;
+    line-height: 1.2;
+  }
+
+  .MuiTypography-body1 {
+    font-size: 16px;
+    line-height: 1.45;
+  }
+
+  .MuiTypography-body2 {
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .MuiButton-root {
+    min-height: 48px;
+    border-radius: 26px;
+    font-size: 16px;
+    font-weight: 600;
+    text-transform: none;
+  }
+
+  .MuiContainer-root {
+    --gutter: 20px;
+    padding-inline: var(--gutter);
+
+    @include up($sm) {
+      --gutter: 40px;
+    }
+  }
+
+  .MuiLink-root {
+    text-underline-offset: 3px;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}

@@ -1,0 +1,266 @@
+@use "shared" as *;
+
+.similarTitle {
+  margin-bottom: 14px;
+}
+
+.peek {
+  margin: 0 calc(-1 * var(--gutter)) 20px;
+  padding: 20px var(--gutter) 8px;
+  background-color: $wash;
+}
+
+.seeAll {
+  display: inline-block;
+  padding-bottom: 10px;
+  font-weight: 600;
+  color: $primary;
+}
+
+.similar {
+  &:focus {
+    outline: 0;
+  }
+
+  &.afterMatching {
+    padding-top: 24px;
+  }
+}
+
+.virtualList {
+  position: relative;
+}
+
+.virtualRow {
+  position: absolute;
+  left: 0;
+  width: 100%;
+}
+
+// The three parts of the cards in a row start at the same height. An opened card does not stretch the one next to it
+.cardRow {
+  @include two-columns;
+  column-gap: 20px;
+  padding-bottom: 20px;
+}
+
+.cardCell {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  scroll-margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cardRow:has([aria-expanded="true"]) {
+  align-items: start;
+
+  .cardCell {
+    grid-row: auto;
+    grid-template-rows: none;
+  }
+}
+
+.card {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  overflow: clip; // hidden would stop "Show less" from sticking to the screen
+  border: 2px solid $divider;
+  border-radius: 22px;
+  background-color: $white;
+
+  &.highlighted {
+    border-color: $text;
+  }
+}
+
+.topDish {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+  padding: 16px 18px;
+
+  .highlighted & {
+    background-color: $vanilla;
+  }
+
+  .small & {
+    align-items: center;
+    padding-block: 10px;
+  }
+}
+
+.topDishName {
+  .small & {
+    font-size: 17px;
+  }
+}
+
+.description {
+  margin-top: 2px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-top: 10px;
+  padding-inline: 8px 14px;
+  border-radius: 18px;
+  background-color: $text;
+  font-weight: 700;
+  color: $white;
+
+  svg {
+    font-size: 24px;
+    color: $rice;
+  }
+}
+
+.place {
+  padding: 10px 18px;
+  background-color: $mint;
+
+  // Without more dishes
+  &:last-child {
+    grid-row: span 2;
+  }
+
+  .small & {
+    padding-block: 6px;
+  }
+}
+
+.address {
+  padding: 0 0 4px 22px;
+}
+
+.openedDescription {
+  padding: 10px 18px;
+}
+
+.otherDishes {
+  @include plain-list;
+  padding-inline: 18px;
+}
+
+.dish {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 10px;
+  border-top: 1px solid $divider;
+
+  .card:not(.small) &:first-child {
+    border-top: 0;
+  }
+}
+
+.dishName {
+  font-weight: 600;
+}
+
+.bestMatch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: $text;
+
+  svg {
+    font-size: 18px;
+  }
+}
+
+.dishPrice {
+  white-space: nowrap;
+}
+
+.noPrice {
+  color: $text-secondary;
+}
+
+.showMore {
+  border-radius: 0;
+  transition: none;
+
+  &:focus-visible {
+    outline-color: currentColor;
+    outline-offset: -5px; // the card cuts off what is outside
+  }
+
+  &[aria-expanded="true"] {
+    @include dark-button;
+    position: sticky;
+    bottom: 0;
+
+    svg {
+      transform: rotate(180deg);
+    }
+  }
+}
+
+.nameAndDistance {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-weight: 700;
+}
+
+.distance {
+  white-space: nowrap;
+  color: $primary;
+}
+
+.mapLink {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: -2px;
+  padding-block: 4px;
+
+  svg {
+    font-size: 20px;
+    color: $primary;
+  }
+}
+
+.pricePan {
+  @include display-font;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  aspect-ratio: 640 / 600;
+  background: url("/price-pan.svg") center / contain no-repeat;
+  font-size: 17px;
+  text-align: center;
+  white-space: nowrap;
+
+  .small & {
+    width: 72px;
+  }
+
+  &.long {
+    font-size: 14px;
+  }
+
+  &.veryLong {
+    font-size: 11px;
+  }
+
+  &.empty {
+    grid-template-columns: min-content; // one word in a line
+    overflow-wrap: normal;
+    justify-content: center;
+    background-image: url("/empty-pan.svg");
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.05;
+    white-space: normal;
+    color: $text-secondary;
+  }
+}

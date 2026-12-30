@@ -22,7 +22,7 @@ jobs:
       matrix:
         include:
           - { name: api, folder: backend }
-          - { name: web, folder: web }
+          - { name: web, folder: frontend }
     env:
       IMAGE: ghcr.io/${{ github.repository }}-${{ matrix.name }}:${{ github.event.release.tag_name }}
       FOLDER: ${{ matrix.folder }}

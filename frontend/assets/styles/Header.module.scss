@@ -1,0 +1,16 @@
+.header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 62px;
+}
+
+.name {
+  padding-block: 12px;
+}
+
+.link {
+  margin-right: -8px;
+}

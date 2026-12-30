@@ -1,0 +1,81 @@
+@use "shared" as *;
+
+.filterBar {
+  margin-block: 4px 20px;
+}
+
+.filterButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  @include up(392px) {
+    flex-wrap: nowrap;
+  }
+
+  @include up($sm) {
+    gap: 8px;
+  }
+}
+
+.filterButton {
+  display: block; // a flex button can't cut off a long price range with "…"
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 8px;
+  overflow: hidden;
+  border: 2px solid $divider;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: $text;
+  }
+
+  &.active {
+    border-color: $text;
+    background-color: $text;
+    color: $white;
+  }
+
+  @include up($sm) {
+    padding-inline: 16px;
+    font-size: 15px;
+  }
+}
+
+.hiding {
+  margin-top: 8px;
+}
+
+.unchecked {
+  margin-top: 4px;
+}
+
+.pricePanel {
+  max-width: 420px;
+  margin-top: 8px;
+  padding: 10px 18px;
+  border: 2px solid;
+  border-radius: 22px;
+}
+
+.limit {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.slider {
+  margin-block: -4px;
+  padding-inline: 10px;
+
+  > * {
+    display: block;
+  }
+}
+
+.unpriced {
+  margin-bottom: -6px;
+}

@@ -1,0 +1,21 @@
+@use "shared" as *;
+
+.page {
+  padding-bottom: 48px;
+}
+
+.title {
+  margin-block: 8px 12px;
+}
+
+.empty {
+  margin-bottom: 16px;
+}
+
+.searches {
+  @include plain-list;
+}
+
+.loading {
+  height: 68px;
+}

@@ -1,0 +1,30 @@
+@use "shared" as *;
+
+.search {
+  border-bottom: 1px solid $divider;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 12px;
+
+  &:hover b {
+    text-decoration: underline;
+  }
+}
+
+.query {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dish {
+  font-size: 17px;
+}
+
+.count {
+  white-space: nowrap;
+}

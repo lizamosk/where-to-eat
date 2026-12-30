@@ -1,0 +1,171 @@
+@use "shared" as *;
+
+.form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 56px;
+  padding-inline: 4px;
+  border: 2px solid $text;
+  border-radius: 28px;
+  background-color: $white;
+  color: $text;
+
+  &:focus-within {
+    outline: 3px solid $primary;
+    outline-offset: 2px;
+  }
+
+  :focus-visible {
+    outline-offset: -3px;
+  }
+
+  input:focus-visible {
+    outline: none;
+  }
+}
+
+.dish {
+  flex: 1;
+  min-width: 0;
+  padding-left: 4px;
+
+  &.filled {
+    font-weight: 600;
+  }
+
+  input {
+    text-overflow: ellipsis;
+
+    &::placeholder {
+      color: $text-secondary;
+      opacity: 1;
+    }
+  }
+
+  .large & {
+    padding-left: 16px;
+    font-weight: 400;
+  }
+}
+
+.submit {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: $text;
+
+  .large & {
+    @include dark-button;
+  }
+}
+
+.city {
+  flex: none;
+  width: min(118px, var(--letters) * 1ch + 28px);
+
+  @include up($sm) {
+    width: 170px;
+  }
+
+  .large & {
+    width: max(148px, var(--letters) * 1ch + 80px);
+  }
+}
+
+.cityInput {
+  height: 44px;
+  border-radius: 22px;
+  color: $text-secondary;
+
+  input {
+    text-align: right; // next to the arrow
+    text-overflow: ellipsis;
+  }
+
+  :global(.MuiAutocomplete-endAdornment) {
+    position: absolute;
+    right: 0;
+  }
+
+  :global(.MuiAutocomplete-popupIndicator) {
+    color: inherit;
+  }
+
+  .large & {
+    padding-left: 12px;
+    font-weight: 700;
+    color: $text;
+
+    &:global(.Mui-focused) {
+      outline: 3px solid $primary;
+    }
+
+    input {
+      text-align: left;
+    }
+
+    :global(.MuiAutocomplete-endAdornment) {
+      right: 8px;
+    }
+  }
+}
+
+.pin {
+  margin-right: 6px;
+  font-size: 22px;
+}
+
+// Material UI makes it as wide as the field
+.popper {
+  min-width: 280px;
+  max-width: 280px;
+}
+
+.paper {
+  overflow: hidden;
+  border: 2px solid $text;
+  border-radius: 22px;
+  box-shadow: none;
+  line-height: 1.45;
+
+  :global(.MuiAutocomplete-noOptions) {
+    padding-inline: 18px;
+  }
+}
+
+.cities {
+  max-height: max(30vh, 150px); // short enough to open below the field on a phone, 3 cities on its side
+  padding: 6px;
+
+  :global(.MuiAutocomplete-option) {
+    gap: 12px;
+    min-height: 44px;
+    padding-inline: 12px;
+    border-radius: 14px;
+
+    &[aria-selected="true"] {
+      background-color: transparent;
+      font-weight: 700;
+    }
+
+    &:global(.Mui-focused) {
+      background-color: $rice;
+
+      .country {
+        color: $text;
+      }
+    }
+  }
+}
+
+.country {
+  margin-left: auto;
+}
