@@ -5,7 +5,7 @@ from psycopg.errors import CheckViolation, NotNullViolation
 
 from where_to_eat.adapters.postgres.restaurants import DuplicateRestaurant, StaleRestaurant
 from where_to_eat.domain.names import letters
-from where_to_eat.domain.restaurant import Blocked, CheckFailed, NoMenu, Problem, Unreachable, WebsiteGone
+from where_to_eat.domain.restaurant import Checking, Problem, start_check
 
 DISH = "INSERT INTO dishes (menu_id, name, name_original, {}) SELECT id, 'a', 'a', {} FROM menus"
 
@@ -69,25 +69,33 @@ def test_name_key_is_the_same_in_python(world):
 
 def test_every_status_comes_back(world):
     cafe = world.add()
-    restaurant = world.get(cafe)
-    assert restaurant.revision == 1
     seen = []
-    for problems in (set(), {Problem.BLOCKED}, {Problem.DOWN}, {Problem.NO_DOMAIN}, {Problem.NO_DOMAIN}):
-        world.clock.later(days=1)
-        restaurant = world.app.restaurants.save(restaurant.finish_check(world.clock(), [], ["p"], problems))
+
+    def save(restaurant):
+        world.app.restaurants.save(restaurant, world.get(cafe).status)
         assert world.get(cafe) == restaurant
-        seen.append(type(restaurant.status))
-    assert seen == [NoMenu, Blocked, Unreachable, Unreachable, WebsiteGone]
-    failed = world.app.restaurants.save(restaurant.fail_check(world.clock(), ["q"]))
-    assert failed == world.get(cafe) and isinstance(failed.status, CheckFailed)
+        seen.append(world.state(cafe))
+        return restaurant
+
+    def start():
+        world.clock.later(days=1)
+        restaurant = world.get(cafe)
+        return save(replace(restaurant, status=start_check(restaurant.status, world.clock())))
+
+    for problems in (set(), {Problem.BLOCKED}, {Problem.DOWN}, {Problem.NO_DOMAIN}, {Problem.NO_DOMAIN}):
+        save(start().finish_check([], ["p"], problems))
+    failed = save(start().fail_check(["q"]))
+    save(failed.change_website("https://b.example/"))
+    results = ["no_menu", "blocked", "unreachable", "unreachable", "website_gone", "error"]
+    assert seen == [state for result in results for state in ("checking", result)] + ["new"]
 
 
 def test_late_save_is_refused(world):
     cafe = world.add()
-    mine, theirs = world.get(cafe), world.get(cafe)
-    world.app.restaurants.save(replace(theirs, name="Theirs"))
+    mine = world.get(cafe)
+    world.app.restaurants.save(replace(mine, name="Theirs", status=Checking(world.clock())), mine.status)
     with pytest.raises(StaleRestaurant):
-        world.app.restaurants.save(replace(mine, name="Mine"))
+        world.app.restaurants.save(replace(mine, name="Mine"), mine.status)
     assert world.get(cafe).name == "Theirs"
 
 
@@ -96,5 +104,5 @@ def test_refused_save_changes_nothing(world):
     cafe = world.add_with_menu("Cafe A", "Soup")
     before = world.get(cafe)
     with pytest.raises(DuplicateRestaurant):
-        world.app.restaurants.save(replace(before, name="NEXT"))
+        world.app.restaurants.save(replace(before, name="NEXT"), before.status)
     assert world.get(cafe) == before

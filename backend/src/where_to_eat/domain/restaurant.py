@@ -12,6 +12,7 @@ from where_to_eat.domain.names import is_generic
 
 FINDER_VERSION = 2  # raise it after changing how we find menus: places with no menu or a tiny one are checked again
 CHECK_AGAIN_AFTER = timedelta(days=90)
+ABANDONED_AFTER = timedelta(hours=1)  # a check that is still not over: its process has died
 GONE_AFTER = timedelta(days=1)  # without a domain. We could be without internet ourselves, so once is not enough
 
 
@@ -25,16 +26,23 @@ class Problem(Enum):
     DOWN = auto()
 
 
-@dataclass(frozen=True, slots=True)
-class NeverChecked:
-    pass
+class Reason(Enum):
+    NO_MENU = "no_menu"
+    BLOCKED = "blocked"
+    UNREACHABLE = "unreachable"
+    WEBSITE_GONE = "website_gone"  # no domain any more. The restaurant itself can still be open
+    ERROR = "error"  # ours, or the AI's
 
 
 @dataclass(frozen=True, slots=True)
-class CheckFailed:
-    """Our own error, or the AI's."""
+class New:
+    """Its website was never checked."""
 
-    checked_at: datetime
+
+@dataclass(frozen=True, slots=True)
+class Checking:
+    started_at: datetime
+    no_domain_since: datetime | None = None  # what the check before has seen
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,34 +52,18 @@ class Ready:
 
 
 @dataclass(frozen=True, slots=True)
-class NoMenu:
+class Failed:
     checked_at: datetime
-    finder_version: int = FINDER_VERSION
-
-
-@dataclass(frozen=True, slots=True)
-class Blocked:
-    checked_at: datetime
-    finder_version: int = FINDER_VERSION
-
-
-@dataclass(frozen=True, slots=True)
-class Unreachable:
-    checked_at: datetime
+    reason: Reason
     finder_version: int = FINDER_VERSION
     no_domain_since: datetime | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class WebsiteGone:
-    """The domain does not exist any more. The restaurant itself can still be open."""
-
-    checked_at: datetime
-    no_domain_since: datetime
-    finder_version: int = FINDER_VERSION
+type Status = New | Checking | Ready | Failed
 
 
-type Status = NeverChecked | CheckFailed | Ready | NoMenu | Blocked | Unreachable | WebsiteGone
+def start_check(before: Status, now: datetime) -> Checking:
+    return Checking(now, before.no_domain_since if isinstance(before, Checking | Failed) else None)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -82,10 +74,9 @@ class Restaurant:
     location: Coordinates
     address: Address | None = None
     website: str | None = None
-    status: Status = NeverChecked()
+    status: Status = New()
     menus: tuple[Menu, ...] = ()
     pages_without_menu: frozenset[str] = frozenset()  # their hashes: the AI is not paid again for them
-    revision: int = 1  # counts the saves, so a late save does not overwrite a newer one
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -108,28 +99,35 @@ class Restaurant:
             return None
         return host.removeprefix("www.") if host else None
 
+    @property
+    def _check(self) -> Checking:
+        if not isinstance(self.status, Checking):
+            raise InvalidRestaurant(f"{self.name} is not being checked")
+        return self.status
+
     def finish_check(
-        self, now: datetime, menus: Iterable[Menu], pages_without_menu: Iterable[str], problems: Set[Problem]
+        self, menus: Iterable[Menu], pages_without_menu: Iterable[str], problems: Set[Problem]
     ) -> Restaurant:
-        """`now` is when the check started. No menus: we could not read any, so the old ones stay."""
+        """No menus: we could not read any, so the old ones stay."""
         menus = tuple(menus) or self.menus
         return replace(
             self,
             menus=menus,
             pages_without_menu=frozenset(pages_without_menu),
-            status=Ready(now) if menus else _without_menu(self.status, problems, now),
+            status=Ready(self._check.started_at) if menus else _without_menu(self._check, problems),
         )
 
-    def fail_check(self, now: datetime, pages_without_menu: Iterable[str]) -> Restaurant:
-        return replace(self, status=CheckFailed(now), pages_without_menu=frozenset(pages_without_menu))
+    def fail_check(self, pages_without_menu: Iterable[str]) -> Restaurant:
+        status = Failed(self._check.started_at, Reason.ERROR)
+        return replace(self, status=status, pages_without_menu=frozenset(pages_without_menu))
 
     def change_website(self, website: str | None) -> Restaurant:
         """Its menus stay until the new website is read."""
-        return replace(self, website=website, status=self.status if isinstance(self.status, Ready) else NeverChecked())
+        return replace(self, website=website, status=New())
 
     def correct_website(self, website: str | None) -> Restaurant:
         """The old one was of another restaurant, and so are its menus."""
-        return replace(self.change_website(website), status=NeverChecked(), menus=())
+        return replace(self.change_website(website), menus=())
 
     def with_name_from(self, menu_names: Iterable[str]) -> Restaurant:
         """Sources call some places just "Restaurant": take the name on a menu, if it says more."""
@@ -137,15 +135,15 @@ class Restaurant:
         return replace(self, name=better) if better and is_generic(self.name) else self
 
 
-def _without_menu(before: Status, problems: Set[Problem], now: datetime) -> Status:
+def _without_menu(check: Checking, problems: Set[Problem]) -> Failed:
+    now = check.started_at
     if Problem.NO_DOMAIN in problems:
-        since = (before.no_domain_since if isinstance(before, Unreachable | WebsiteGone) else None) or now
-        return WebsiteGone(now, since) if now - since >= GONE_AFTER else Unreachable(now, no_domain_since=since)
+        since = check.no_domain_since or now
+        reason = Reason.WEBSITE_GONE if now - since >= GONE_AFTER else Reason.UNREACHABLE
+        return Failed(now, reason, no_domain_since=since)
     if Problem.BLOCKED in problems:
-        return Blocked(now)
-    if Problem.DOWN in problems:
-        return Unreachable(now)
-    return NoMenu(now)
+        return Failed(now, Reason.BLOCKED)
+    return Failed(now, Reason.UNREACHABLE if Problem.DOWN in problems else Reason.NO_MENU)
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,17 +160,23 @@ class Summary:
 
     @property
     def waiting_since(self) -> datetime:
-        return datetime.min.replace(tzinfo=UTC) if isinstance(self.status, NeverChecked) else self.status.checked_at
+        match self.status:
+            case New():
+                return datetime.min.replace(tzinfo=UTC)
+            case Checking(since) | Ready(since) | Failed(since):
+                return since
 
     def is_due(self, now: datetime) -> bool:
         worth_reading = self.website is not None and self.kinds is not None and is_worth_reading(self.name, self.kinds)
         if not self.dish_count and not worth_reading:
             return False
         match self.status:
-            case NeverChecked() | CheckFailed() | Unreachable():
+            case New() | Failed(reason=Reason.ERROR | Reason.UNREACHABLE):
                 return True
+            case Checking(started_at):
+                return now - started_at >= ABANDONED_AFTER
             case Ready(checked_at, finder_version):
                 better_way = finder_version < FINDER_VERSION and self.dish_count < FEW_DISHES
                 return better_way or self.has_old_reading or now - checked_at >= CHECK_AGAIN_AFTER
-            case NoMenu(checked_at, version) | Blocked(checked_at, version) | WebsiteGone(checked_at, _, version):
-                return version < FINDER_VERSION or now - checked_at >= CHECK_AGAIN_AFTER
+            case Failed(checked_at, finder_version=finder_version):
+                return finder_version < FINDER_VERSION or now - checked_at >= CHECK_AGAIN_AFTER

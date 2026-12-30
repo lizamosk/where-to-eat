@@ -8,17 +8,16 @@ from tests.domain.test_menu import menu_of
 from where_to_eat.domain.geography import City, Coordinates
 from where_to_eat.domain.restaurant import (
     FINDER_VERSION,
-    Blocked,
-    CheckFailed,
+    Checking,
+    Failed,
     InvalidRestaurant,
-    NeverChecked,
-    NoMenu,
+    New,
     Problem,
     Ready,
+    Reason,
     Restaurant,
     Summary,
-    Unreachable,
-    WebsiteGone,
+    start_check,
 )
 
 NOW = datetime(2026, 12, 29, tzinfo=UTC)
@@ -31,11 +30,14 @@ NEW = Restaurant(
     location=Coordinates(39.4, -0.3),
     website="https://a.example/",
 )
-FINISHED = [Ready(NOW), NoMenu(NOW), Blocked(NOW), Unreachable(NOW), WebsiteGone(NOW, NOW), CheckFailed(NOW)]
 
 
 def with_status(status):
     return replace(NEW, status=status, menus=(MENU,) if isinstance(status, Ready) else ())
+
+
+def started(restaurant, now):
+    return replace(restaurant, status=start_check(restaurant.status, now))
 
 
 @pytest.mark.parametrize("change", [{"name": " "}, {"website": "ftp://a.example"}, {"status": Ready(NOW)}])
@@ -47,54 +49,63 @@ def test_invalid_restaurant(change):
 @pytest.mark.parametrize(
     ("problems", "expected"),
     [
-        (set(), NoMenu),
-        ({Problem.DOWN}, Unreachable),
-        ({Problem.DOWN, Problem.BLOCKED}, Blocked),
-        ({Problem.DOWN, Problem.BLOCKED, Problem.NO_DOMAIN}, Unreachable),
+        (set(), Reason.NO_MENU),
+        ({Problem.DOWN}, Reason.UNREACHABLE),
+        ({Problem.DOWN, Problem.BLOCKED}, Reason.BLOCKED),
+        ({Problem.DOWN, Problem.BLOCKED, Problem.NO_DOMAIN}, Reason.UNREACHABLE),
     ],
 )
 def test_result_without_a_menu(problems, expected):
-    done = NEW.finish_check(NOW, [], ["page"], problems)
-    assert isinstance(done.status, expected) and done.pages_without_menu == {"page"}
-    kept = with_status(Ready(NOW)).finish_check(NOW, [], [], problems)
+    done = started(NEW, NOW).finish_check([], ["page"], problems)
+    assert done.status.reason is expected and done.pages_without_menu == {"page"}
+    kept = started(with_status(Ready(NOW)), NOW).finish_check([], [], problems)
     assert kept.status == Ready(NOW) and kept.menus == (MENU,)  # old dishes stay
 
 
 def check(restaurant, now, *problems):
-    return restaurant.finish_check(now, [], [], set(problems))
+    return started(restaurant, now).finish_check([], [], set(problems))
+
+
+def no_domain(at, reason, since=NOW):
+    return Failed(at, reason, no_domain_since=since)
 
 
 def test_website_is_gone_after_a_day_without_a_domain():
     first = check(NEW, NOW, Problem.NO_DOMAIN)
-    assert first.status == Unreachable(NOW, no_domain_since=NOW)
+    assert first.status == no_domain(NOW, Reason.UNREACHABLE)
     soon = check(first, NOW + DAY / 2, Problem.NO_DOMAIN)
-    assert soon.status == Unreachable(NOW + DAY / 2, no_domain_since=NOW)
+    assert soon.status == no_domain(NOW + DAY / 2, Reason.UNREACHABLE)
     gone = check(soon, NOW + DAY, Problem.NO_DOMAIN)
-    assert gone.status == WebsiteGone(NOW + DAY, NOW)
-    assert check(gone, NOW + 2 * DAY, Problem.NO_DOMAIN).status == WebsiteGone(NOW + 2 * DAY, NOW)
+    assert gone.status == no_domain(NOW + DAY, Reason.WEBSITE_GONE)
+    assert check(gone, NOW + 2 * DAY, Problem.NO_DOMAIN).status == no_domain(NOW + 2 * DAY, Reason.WEBSITE_GONE)
     for between in (Problem.DOWN, Problem.BLOCKED):  # the domain was there
         back = check(first, NOW + DAY, between)
-        assert check(back, NOW + 2 * DAY, Problem.NO_DOMAIN).status == Unreachable(
-            NOW + 2 * DAY, no_domain_since=NOW + 2 * DAY
+        assert check(back, NOW + 2 * DAY, Problem.NO_DOMAIN).status == no_domain(
+            NOW + 2 * DAY, Reason.UNREACHABLE, since=NOW + 2 * DAY
         )
 
 
 def test_failed_check():
-    failed = with_status(Unreachable(NOW)).fail_check(NOW + DAY, ["page"])
-    assert failed.status == CheckFailed(NOW + DAY) and failed.pages_without_menu == {"page"}
+    failed = started(NEW, NOW + DAY).fail_check(["page"])
+    assert failed.status == Failed(NOW + DAY, Reason.ERROR) and failed.pages_without_menu == {"page"}
+
+
+@pytest.mark.parametrize("end", [lambda it: it.finish_check([], [], set()), lambda it: it.fail_check([])])
+def test_only_a_started_check_can_end(end):
+    with pytest.raises(InvalidRestaurant, match="Cafe is not being checked"):
+        end(NEW)
 
 
 def test_another_website():
     ready = with_status(Ready(NOW))
     moved = ready.change_website("https://b.example/")
-    assert (moved.status, moved.menus) == (Ready(NOW), (MENU,))
+    assert (moved.status, moved.menus) == (New(), (MENU,))  # they stay until the new website is read
     corrected = ready.correct_website(None)
-    assert (corrected.status, corrected.menus, corrected.website) == (NeverChecked(), (), None)
-    for status in FINISHED[1:]:
-        assert with_status(status).change_website("https://b.example/").status == NeverChecked()
+    assert (corrected.status, corrected.menus, corrected.website) == (New(), (), None)
 
 
 OLD = NOW - timedelta(days=90)
+FINAL = (Reason.NO_MENU, Reason.BLOCKED, Reason.WEBSITE_GONE)
 
 
 def is_due(status, **more):
@@ -105,12 +116,15 @@ def is_due(status, **more):
 @pytest.mark.parametrize(
     ("status", "dish_count", "expected"),
     [
-        (NeverChecked(), 0, True),
-        (CheckFailed(NOW), 0, True),
-        (Unreachable(NOW), 0, True),
-        *[(kind, 0, False) for kind in (NoMenu(NOW), Blocked(NOW), WebsiteGone(NOW, NOW))],
-        *[(kind, 0, True) for kind in (NoMenu(OLD), Blocked(OLD), WebsiteGone(OLD, OLD))],
-        (NoMenu(NOW, FINDER_VERSION - 1), 0, True),
+        (New(), 0, True),
+        (New(), 9, True),  # another website
+        (Checking(NOW - timedelta(minutes=59)), 0, False),
+        (Checking(NOW - timedelta(minutes=60)), 0, True),
+        (Failed(NOW, Reason.ERROR), 0, True),
+        (Failed(NOW, Reason.UNREACHABLE), 0, True),
+        *[(Failed(NOW, reason), 0, False) for reason in FINAL],
+        *[(Failed(OLD, reason), 0, True) for reason in FINAL],
+        (Failed(NOW, Reason.NO_MENU, FINDER_VERSION - 1), 0, True),
         (Ready(NOW), 1, False),
         (Ready(OLD), 9, True),
         (Ready(NOW, FINDER_VERSION - 1), 4, True),  # a tiny menu, and we look in a better way now
@@ -137,4 +151,4 @@ def test_old_reading_is_due():
     ],
 )
 def test_only_places_worth_reading_are_due(name, kinds, dish_count, expected):
-    assert is_due(NeverChecked(), name=name, kinds=kinds, dish_count=dish_count, has_old_reading=True) == expected
+    assert is_due(New(), name=name, kinds=kinds, dish_count=dish_count, has_old_reading=True) == expected

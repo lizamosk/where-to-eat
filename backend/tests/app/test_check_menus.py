@@ -6,7 +6,10 @@ import pytest
 
 from tests.fakes import FOOD, NO_DOMAIN, SITE, links_to, until
 from where_to_eat.adapters.ai import AiError, AiLimitReached
+from where_to_eat.adapters.postgres.locks import Locks
+from where_to_eat.adapters.postgres.restaurants import StaleRestaurant
 from where_to_eat.domain.dish import Dish
+from where_to_eat.domain.restaurant import New
 
 FOOD_NAMES = ["Sopa", "Paella", "Tortilla", "Pollo", "Flan"]
 
@@ -77,7 +80,7 @@ def test_ai_fails_on_one_menu(world):
     world.web.pages["/carta"] = FOOD + "<p>Tarta 18,00</p>"
     with pytest.raises(AiLimitReached):
         world.check(cafe)
-    assert world.state(cafe) == "failed" and world.dishes(cafe) == FOOD_NAMES
+    assert world.state(cafe) == "error" and world.dishes(cafe) == FOOD_NAMES
 
 
 def test_only_the_menu_part_counts(world):
@@ -417,7 +420,7 @@ def test_ai_limit_after_a_tiny_menu(world):
     world.web.pages["/carta/comidas"], world.ai.broken_by = FOOD, "Sopa"
     with pytest.raises(AiLimitReached):
         world.check(cafe)
-    assert world.state(cafe) == "failed" and world.dishes(cafe) == ["Flan"]
+    assert world.state(cafe) == "error" and world.dishes(cafe) == ["Flan"]
 
 
 def test_same_menu_of_another_branch(world):
@@ -461,7 +464,7 @@ def at_once(world, *checks):
     """Starts them all. The AI answers only when the others wait for the one that asks it."""
     world.ai.gate = threading.Event()
     with ThreadPoolExecutor(len(checks)) as pool:
-        jobs = [pool.submit(app.check_menus, key) for app, key in checks]
+        jobs = [pool.submit(app.check_menus, key, New()) for app, key in checks]
         until(lambda: world.ai.menus and waiting(world) == len(checks) - 1)
         world.ai.gate.set()
     return sorted(job.result().outcome.name for job in jobs)
@@ -496,15 +499,36 @@ def test_other_websites_do_not_wait(world):
     world.web.pages = {"/": FOOD, "/b": "<p>Tarta 18,00</p>"}
     one, two = world.add(), world.add("Cafe B", website="https://b.example/b", at=(39.5, -0.3))
     world.ai.gate = threading.Barrier(2)  # the AI answers only when both ask it
-    check = world.app.check_menus
     with ThreadPoolExecutor(2) as pool:
-        assert [done.outcome.name for done in pool.map(check, [one, two])] == ["READ", "READ"]
+        assert list(pool.map(world.check, [one, two])) == ["READ", "READ"]
 
 
-def test_checked_by_many_at_once(world):
+def test_changed_while_it_waited(world):
+    """For another branch of the chain. The old website is not opened, and the AI is not paid."""
     world.web.pages = {"/": FOOD}
     cafe = world.add()
-    assert at_once(world, *[(world.app, cafe)] * 8) == ["READ"] + ["UNCHANGED"] * 7
+    with ThreadPoolExecutor(1) as pool:
+        with Locks(world.database).hold("a.example"):
+            check = pool.submit(world.check, cafe)
+            until(lambda: waiting(world) == 1)
+            world.import_places(("Cafe A", 39.4, ["https://b.example/"]))
+        with pytest.raises(StaleRestaurant):
+            check.result()
+    assert (world.state(cafe), world.web.asked) == ("new", [])
+
+
+def test_chosen_by_many_at_once(world):
+    """Several pods choose the same restaurant: one checks it, the others don't wait for it."""
+    world.web.pages = {"/": FOOD}
+    cafe = world.add()
+    world.ai.gate = threading.Event()
+    with ThreadPoolExecutor(8) as pool:
+        checks = [pool.submit(world.app.check_menus, cafe, New()) for _ in range(8)]
+        until(lambda: world.ai.menus and sum(check.done() for check in checks) == 7)
+        assert world.state(cafe) == "checking"
+        world.ai.gate.set()
+    refused = [isinstance(check.exception(), StaleRestaurant) for check in checks]
+    assert sorted(refused) == [False] + [True] * 7
     assert len(world.ai.read) == 1 and world.dishes(cafe) == FOOD_NAMES
 
 
@@ -514,7 +538,7 @@ def test_ai_error_fails_the_check(world):
     cafe = world.add()
     with pytest.raises(AiError):
         world.check(cafe)
-    assert world.state(cafe) == "failed"
+    assert world.state(cafe) == "error"
 
 
 def test_failed_check_keeps_the_pages_without_a_menu(world):
@@ -547,7 +571,7 @@ def test_same_text_and_the_ai_fails(world):
     cafe = world.add()
     with pytest.raises(AiLimitReached):
         world.check(cafe)
-    assert world.state(cafe) == "failed" and len(world.ai.read) == 1
+    assert world.state(cafe) == "error" and len(world.ai.read) == 1
 
 
 @pytest.mark.parametrize(

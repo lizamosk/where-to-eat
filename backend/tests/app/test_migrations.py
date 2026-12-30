@@ -11,7 +11,7 @@ from tests.world import MIGRATIONS
 from where_to_eat.adapters.postgres.database import migrate, open_pool
 from where_to_eat.adapters.postgres.restaurants import Restaurants
 from where_to_eat.domain.dish import Diet
-from where_to_eat.domain.restaurant import CheckFailed, NeverChecked, Ready, WebsiteGone
+from where_to_eat.domain.restaurant import Failed, New, Ready, Reason
 
 AT = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -100,10 +100,10 @@ def test_old_rows_can_be_loaded(empty, tmp_path):
     finally:
         pool.close()
     assert {key: one.status for key, one in loaded.items()} == {
-        new: NeverChecked(),
-        stuck: CheckFailed(AT),
-        gone: WebsiteGone(AT, AT, 1),
-        no_menu: CheckFailed(AT),
+        new: New(),
+        stuck: Failed(AT, Reason.ERROR, 1),
+        gone: Failed(AT, Reason.WEBSITE_GONE, 1, AT),
+        no_menu: Failed(AT, Reason.ERROR, 1),
         ready: Ready(AT, 2),
     }
     [menu] = loaded[ready].menus

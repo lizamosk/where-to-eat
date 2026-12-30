@@ -1,6 +1,7 @@
 import json
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 from uuid import uuid7
 
@@ -13,7 +14,7 @@ from where_to_eat.adapters.overture import SOURCE, read_places
 from where_to_eat.domain.dish import Dish
 from where_to_eat.domain.geography import Address, Coordinates
 from where_to_eat.domain.menu import READER_VERSION, Menu
-from where_to_eat.domain.restaurant import Restaurant
+from where_to_eat.domain.restaurant import Checking, New, Restaurant
 from where_to_eat.entrypoints.application import Application
 from where_to_eat.entrypoints.http import create_api
 from where_to_eat.entrypoints.settings import Settings
@@ -74,14 +75,16 @@ class World:
         key = self.add(name, **more)
         dishes = tuple(Dish(dish, dish) if isinstance(dish, str) else dish for dish in dishes)
         menu = Menu(uuid7(), url, f"saved {key}", dishes, version)
-        self.app.restaurants.save(self.get(key).finish_check(self.clock(), [menu], [], set()))
+        restaurant = replace(self.get(key), status=Checking(self.clock()))
+        self.app.restaurants.save(restaurant.finish_check([menu], [], set()), New())
         return key
 
     def get(self, key):
         return self.app.restaurants.get(key)
 
     def state(self, key):
-        return self.sql("SELECT state FROM restaurants WHERE id = %s", key)[0]["state"]
+        """Of a failed one, the reason."""
+        return self.sql("SELECT coalesce(state_reason, state) AS state FROM restaurants WHERE id = %s", key)[0]["state"]
 
     def dishes(self, key):
         return [dish.name for menu in self.get(key).menus for dish in menu.dishes]
@@ -90,7 +93,7 @@ class World:
         return [menu.url.removeprefix("https://a.example") for menu in self.get(key).menus]
 
     def check(self, key):
-        return self.app.check_menus(key).outcome.name
+        return self.app.check_menus(key, self.get(key).status).outcome.name
 
     def read_menus(self, city="Valencia", limit=None):
         """The printed lines, and the totals."""
