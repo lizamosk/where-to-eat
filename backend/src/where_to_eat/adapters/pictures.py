@@ -5,7 +5,7 @@ from collections.abc import Iterator, Sequence
 from itertools import islice
 
 import pypdfium2
-from PIL import Image
+from PIL import Image, ImageStat
 
 from where_to_eat.domain.page import File
 
@@ -33,7 +33,15 @@ def _images(file: File) -> Iterator[Image.Image]:
     if file.kind == "application/pdf":
         yield from pdf_pages(file.body)
     else:
-        yield Image.open(io.BytesIO(file.body)).convert("RGB")
+        image = Image.open(io.BytesIO(file.body))
+        yield _on_background(image.convert("RGBA")) if image.has_transparency_data else image.convert("RGB")
+
+
+def _on_background(image: Image.Image) -> Image.Image:
+    [brightness] = ImageStat.Stat(image.convert("L"), mask=image.getchannel("A")).mean
+    background = Image.new("RGB", image.size, "white" if brightness < 128 else "black")
+    background.paste(image, mask=image)
+    return background
 
 
 def pdf_pages(body: bytes) -> Iterator[Image.Image]:

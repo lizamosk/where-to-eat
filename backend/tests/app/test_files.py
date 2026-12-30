@@ -63,6 +63,17 @@ def test_long_pdf_page(size):
     assert bool(as_pictures([File("application/pdf", out.getvalue())])) == (size != (10, 9000))
 
 
+@pytest.mark.parametrize("ink", [0, 60, 200, 255])
+def test_text_on_transparent_picture(ink):
+    menu = Image.new("LA", (600, 600), (ink, 0))
+    menu.paste((ink, 255), (200, 200, 400, 400))
+    out = io.BytesIO()
+    menu.save(out, "PNG")
+    [sent] = as_pictures([File("image/png", out.getvalue())])
+    darkest, lightest = Image.open(io.BytesIO(sent)).convert("L").getextrema()
+    assert lightest - darkest > 150
+
+
 def too_long_above(world, size):
     """The AI's answer is too long for more than `size` lines and pictures together."""
 
