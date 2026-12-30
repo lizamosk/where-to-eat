@@ -106,7 +106,7 @@ def test_old_rows_can_be_loaded(empty, tmp_path):
     pool = open_pool(empty)
     try:
         restaurants = Restaurants(pool)
-        loaded = {one.id: restaurants.get(one.id) for one in restaurants.summaries(None)}
+        loaded = {one.id: restaurants.get(one.id) for one in restaurants.summaries()}
         assert Listings(pool).known("overture").keys() == {"o1"}
     finally:
         pool.close()

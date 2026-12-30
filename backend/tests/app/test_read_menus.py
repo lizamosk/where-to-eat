@@ -26,6 +26,7 @@ def test_order_and_kinds(world):
     assert lines == ["Dead Site: no menu", "Bar Restaurante Pepe: error: The AI limit at OpenRouter is used"]
     assert totals == {"without a menu": 1, "failed": 1}
     world.ai.broken_by = None
+    world.clock.later(days=1)
     assert world.read_menus()[0] == ["Bar Restaurante Pepe: 5 dishes"]  # the failed one again, not the dead one
     assert world.read_menus() == NOTHING
     assert world.state(world.named("Small Bar")) == world.state(world.named("Paella Delivery")) == "new"
@@ -73,10 +74,12 @@ def test_places_without_a_menu_are_read_again(world, pages, line):
 
 def test_old_menus_are_read_again(world):
     world.web.pages = {"/": FOOD, "/carta": 500}
-    world.add_with_menu("Fresh", "Soup", at=(39.1, 0))
     world.add_with_menu("Old version", "Soup", at=(39.2, 0), version=0)
     world.add_with_menu("Broken", "Soup", at=(39.3, 0), version=0, website=None)
+    world.clock.later(days=7)
+    world.add_with_menu("Fresh", "Soup", at=(39.1, 0))
     lines, totals = world.read_menus()
+    assert world.read_menus() == NOTHING
     assert lines == ["Old version: 5 dishes", "Broken: can't read the menu, the old dishes stay"]
     assert totals == {"read": 1, "failed": 1}
     world.clock.later(days=90)
@@ -88,15 +91,17 @@ def test_down_websites_wait_for_the_new_ones(world):
     world.web.pages = {"/down": 503, "/next": FOOD}
     world.add("Down", website=f"{SITE}/down")
     world.add("Next", website=f"{SITE}/next", at=(39.5, 0))
-    down = ["Down: the website is down, we try again next time"]
-    assert [world.read_menus(limit=1)[0] for _ in range(3)] == [down, ["Next: 5 dishes"], down]
+    down = ["Down: the website is down"]
+    assert [world.read_menus(limit=1)[0] for _ in range(3)] == [down, ["Next: 5 dishes"], []]
+    world.clock.later(days=7)
+    assert world.read_menus()[0] == down
 
 
 def test_gone_website_waits_for_a_new_one(world):
     world.import_places(("Gone", 39.4, [f"{SITE}/gone"]))
     world.web.pages = {"/gone": NO_DOMAIN, "/moved": FOOD}
     world.read_menus()
-    world.clock.later(days=1)
+    world.clock.later(days=7)
     assert world.read_menus()[0] == ["Gone: the website does not exist any more"]
     assert world.read_menus() == NOTHING
     world.import_places(("Gone", 39.4, [f"{SITE}/gone"]))
@@ -121,21 +126,14 @@ def test_changed_while_it_was_read(world):
 
 
 def test_check_that_died(world):
-    """Its pod is gone, so nobody saves how it ended: after an hour another one checks the restaurant."""
+    """Its pod is gone, so nobody saves how it ended: after 6 hours another one checks the restaurant."""
     world.web.pages = {"/": FOOD}
     cafe = world.add()
     world.app.restaurants.save_status(cafe, New(), Checking(world.clock()))
     slow = world.get(cafe)
     assert world.read_menus() == NOTHING
-    world.clock.later(hours=1)
+    world.clock.later(hours=6)
     assert world.read_menus()[0] == ["Cafe A: 5 dishes"]
     with pytest.raises(StaleRestaurant):  # it was only slow
         world.app.restaurants.save(slow.fail_check([]), slow.status)
     assert world.state(cafe) == "ready"
-
-
-def test_all_cities(world):
-    world.web.pages = {"/": FOOD}
-    world.add("In Rome", city="Rome", at=(41.9, 12.5))
-    assert world.read_menus("Valencia") == NOTHING
-    assert world.read_menus(None)[1] == {"read": 1}

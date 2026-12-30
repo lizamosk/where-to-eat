@@ -56,7 +56,7 @@ def test_places_that_are_gone_are_deleted(world):
     world.web.pages = {"/read": "<p>Soup 5,50</p>"}
     world.import_places(*stay, *gone)
     world.read_menus()
-    world.add("In Rome", city="Rome", at=(41.9, 12.5))
+    world.add("In Rome", city="Rome", at=(41.9, 12.5), website=None)
     assert found() == ["Read", "Soup Gone", "Soup Stays"]
 
     assert world.import_places(*stay).deleted == 2

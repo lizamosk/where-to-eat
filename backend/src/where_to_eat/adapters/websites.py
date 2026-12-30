@@ -46,7 +46,7 @@ def addresses_of(host: str) -> list[str]:
 class Websites:
     def __init__(self, transport: httpx2.BaseTransport | None = None, resolve: Resolve = addresses_of) -> None:
         self._resolve = resolve
-        self._rules = lru_cache(maxsize=5000)(self._ask_rules)
+        self._rules = lru_cache(maxsize=100)(self._ask_rules)
         self._http = httpx2.Client(
             transport=transport,
             follow_redirects=True,

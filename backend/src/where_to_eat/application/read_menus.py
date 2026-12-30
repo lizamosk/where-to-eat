@@ -1,6 +1,6 @@
 import logging
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
@@ -9,7 +9,6 @@ from threading import Event
 from where_to_eat.adapters.ai import AiLimitReached
 from where_to_eat.adapters.postgres.restaurants import Restaurants, StaleRestaurant
 from where_to_eat.application.check_menus import Checked, CheckMenus
-from where_to_eat.domain.geography import City
 from where_to_eat.domain.history import error_name
 from where_to_eat.domain.menu_check import Outcome
 from where_to_eat.domain.restaurant import (
@@ -31,6 +30,11 @@ class Totals:
     by_result: Counter[str]
     by_error: Counter[str]
 
+    @property
+    def has_progress(self) -> bool:
+        """False: something is wrong with the AI, the internet or us."""
+        return not self.by_result.keys() <= {"failed", "unreachable", NOT_READ}
+
 
 class ReadMenus:
     def __init__(
@@ -45,12 +49,18 @@ class ReadMenus:
         self._clock = clock
         self._workers = workers
 
-    def __call__(self, report: Callable[[str], None], city: City | None = None, limit: int | None = None) -> Totals:
+    def due(self) -> list[Summary]:
+        now = self._clock()
+        due = [one for one in self._restaurants.summaries() if one.is_due(now)]
+        return sorted(due, key=lambda one: (one.waiting_since, one.id))
+
+    def __call__(self, due: Sequence[Summary], report: Callable[[str], None], stop: Event) -> Totals:
+        """`stop`: finish what has started, and start no more."""
         limit_used = Event()
         failures: list[str] = []
 
         def read(summary: Summary) -> str:
-            if limit_used.is_set():
+            if limit_used.is_set() or stop.is_set():
                 return NOT_READ
             try:
                 result, line = _describe(self._check(summary.id, summary.status))
@@ -66,13 +76,8 @@ class ReadMenus:
             return result
 
         with ThreadPoolExecutor(self._workers) as pool:
-            results = Counter(pool.map(read, self._due(city)[:limit]))
+            results = Counter(pool.map(read, due))
         return Totals(results, Counter(failures))
-
-    def _due(self, city: City | None) -> list[Summary]:
-        now = self._clock()
-        due = [one for one in self._restaurants.summaries(city) if one.is_due(now)]
-        return sorted(due, key=lambda one: (one.waiting_since, one.id))
 
 
 def _describe(checked: Checked) -> tuple[str, str]:
@@ -86,7 +91,7 @@ def _describe(checked: Checked) -> tuple[str, str]:
         case Failed(reason=Reason.BLOCKED):
             return "blocked", "robots.txt does not allow us"
         case Failed(reason=Reason.UNREACHABLE):
-            return "unreachable", "the website is down, we try again next time"
+            return "unreachable", "the website is down"
         case Failed(reason=Reason.WEBSITE_GONE):
             return "gone", "the website does not exist any more"
         case New() | Checking() | Failed() | Deleted():

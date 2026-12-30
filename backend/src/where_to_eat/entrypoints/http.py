@@ -115,7 +115,7 @@ def create_api(application: Application) -> FastAPI:
         application.close()
 
     api = FastAPI(title="Where to Eat", lifespan=lifespan)
-    discover = application.discover  # now, so missing settings stop the start
+    discover = application.discover
 
     @api.get("/health")
     def health() -> dict[str, str]:

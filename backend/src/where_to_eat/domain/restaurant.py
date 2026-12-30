@@ -12,7 +12,8 @@ from where_to_eat.domain.names import is_generic
 
 FINDER_VERSION = 2  # raise it after changing how we find menus: places with no menu or a tiny one are checked again
 CHECK_AGAIN_AFTER = timedelta(days=90)
-ABANDONED_AFTER = timedelta(hours=1)  # a check that is still not over: its process has died
+ABANDONED_AFTER = timedelta(hours=6)  # a check that is still not over: its process has died
+READ_OLD_AGAIN_AFTER = timedelta(days=7)  # not at once: a menu that can't be read again stays old
 GONE_AFTER = timedelta(days=1)  # without a domain. We could be without internet ourselves, so once is not enough
 
 
@@ -36,6 +37,9 @@ class Reason(Enum):
     UNREACHABLE = "unreachable"
     WEBSITE_GONE = "website_gone"  # no domain any more. The restaurant itself can still be open
     ERROR = "error"  # ours, or the AI's
+
+
+RETRY_AFTER = {Reason.ERROR: timedelta(days=1), Reason.UNREACHABLE: timedelta(days=7)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,12 +197,14 @@ class Summary:
         match self.status:
             case Deleted():
                 return False
-            case New() | Failed(reason=Reason.ERROR | Reason.UNREACHABLE):
+            case New():
                 return True
             case Checking(started_at):
                 return now - started_at >= ABANDONED_AFTER
             case Ready(checked_at, finder_version):
                 better_way = finder_version < FINDER_VERSION and self.dish_count < FEW_DISHES
-                return better_way or self.has_old_reading or now - checked_at >= CHECK_AGAIN_AFTER
-            case Failed(checked_at, finder_version=finder_version):
-                return finder_version < FINDER_VERSION or now - checked_at >= CHECK_AGAIN_AFTER
+                wait = READ_OLD_AGAIN_AFTER if self.has_old_reading else CHECK_AGAIN_AFTER
+                return better_way or now - checked_at >= wait
+            case Failed(checked_at, reason, finder_version):
+                wait = RETRY_AFTER.get(reason, CHECK_AGAIN_AFTER)
+                return finder_version < FINDER_VERSION or now - checked_at >= wait

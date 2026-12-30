@@ -243,16 +243,16 @@ class Restaurants:
             ).fetchone()
         return row is not None
 
-    def summaries(self, city: City | None) -> list[Summary]:
+    def summaries(self) -> list[Summary]:
         with self._pool.connection() as conn:
             rows = conn.execute(
                 "SELECT id, name, website, state, state_reason, checked_at, finder_version, no_domain_since, "
                 "(SELECT kinds FROM listings l WHERE l.restaurant_id = r.id AND kinds IS NOT NULL "
                 "ORDER BY source, source_id LIMIT 1), "
                 "(SELECT count(*) FROM menus m JOIN dishes d ON d.menu_id = m.id WHERE m.restaurant_id = r.id), "
-                "EXISTS (SELECT 1 FROM menus m WHERE m.restaurant_id = r.id AND reader_version <> %(version)s) "
-                "FROM restaurants r WHERE %(city)s::uuid IS NULL OR city_id = %(city)s",
-                {"version": READER_VERSION, "city": city and city.id},
+                "EXISTS (SELECT 1 FROM menus m WHERE m.restaurant_id = r.id AND reader_version <> %s) "
+                "FROM restaurants r",
+                [READER_VERSION],
             ).fetchall()
         return [
             Summary(

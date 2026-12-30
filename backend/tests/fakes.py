@@ -157,6 +157,14 @@ class FakeClock:
         self.now += timedelta(**more)
 
 
+class StopWhenIdle(threading.Event):
+    """Stops the worker when it has nothing to do, instead of waiting."""
+
+    def wait(self, _timeout=None):
+        self.set()
+        return True
+
+
 def until(condition: Callable[[], object]):
     deadline = datetime.now(UTC) + timedelta(seconds=5)
     while not (result := condition()):

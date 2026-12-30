@@ -44,6 +44,15 @@ Imports go one way: `entrypoints` → `application` → `adapters` → `domain`.
 - The application runs as several copies at once. Being correct must never depend on the memory of one process: coordinate
   through the database.
 
+## Production
+
+The website is live, and a deploy must not break it.
+
+- A change works with the version that runs now: during a deploy both use the same database, and a rollback brings the old one
+  back. This is about tables, the API, commands and settings.
+- Remove or rename in two releases: first stop using it, then remove it.
+- If a change can't be compatible, say so before you write it, and write in the pull request what must be deployed together.
+
 ## Tests
 
 - Test features through the running application with a real database. Fake only the outside world, never our own code.

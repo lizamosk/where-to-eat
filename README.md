@@ -5,7 +5,7 @@ changing it are in [AGENTS.md](AGENTS.md).
 
 | Folder | What is inside |
 |---|---|
-| `backend/` | The API, the jobs and the database migrations: Python |
+| `backend/` | The API, the worker and the database migrations: Python |
 | `web/` | The website: Next.js and Material UI |
 | `postman/` | The requests of the API for Postman |
 
@@ -50,42 +50,38 @@ npm ci
 npm run dev
 ```
 
-The API and the jobs bring the tables up to date when they start.
+The API and the worker bring the tables up to date when they start.
 
 Browsers share the location only with `localhost` and HTTPS pages, so sorting by distance does not work on a phone that
 opens the site by the computer's IP address.
 
 ## Fill the database
 
-From `backend/`. This one is free, and adds the restaurants of [Overture Maps](https://overturemaps.org) without their
-menus. It takes about a minute and a half:
+The worker imports the restaurants of [Overture Maps](https://overturemaps.org) and then reads their menus. From `backend/`:
 
 ```bash
-uv run --env-file ../.env where-to-eat import-places
+uv run --env-file ../.env where-to-eat-worker
 ```
 
-This one reads their menus and costs AI money, about 0.2-0.3 cents per restaurant. Start with a few:
+The import is free and takes about a minute and a half. A menu costs AI money, about 0.2-0.3 cents per restaurant. Stop it
+with Ctrl+C when you have enough: it finishes the menus it is reading, and goes on from there next time.
 
-```bash
-uv run --env-file ../.env where-to-eat read-menus --city Valencia --limit 20
-```
-
-Both can run again at any time: they only do what is new or due. If Overture has a wrong website, put the right
-one in `overture_corrections.csv` and import again.
+If Overture has a wrong website, put the right one in `overture_corrections.csv`. The next import, a day after the last one,
+uses it.
 
 ## Settings
 
 | Variable | Default | What it does |
 |---|---|---|
 | `DATABASE_URL` | none, required | Postgres 18 |
-| `AI_API_KEY` | none | The key at OpenRouter. The API and `read-menus` need it |
+| `AI_API_KEY` | none, required | The key at OpenRouter |
 | `AI_MODEL` | `mistralai/mistral-5-flash` | The model at OpenRouter |
-| `MAX_WORKERS` | `10` | Restaurants that `read-menus` checks at the same time |
+| `MAX_WORKERS` | `10` | Restaurants that a worker checks at the same time |
 | `API_URL` | `http://127.0.0.1:5001` | For the website: the address of the API |
 
 ## Statistics
 
-Every search and every run of `import-places` and `read-menus` is saved, see [ARCHITECTURE.md](ARCHITECTURE.md#statistics). With the database of
+Every search and every run of a job is saved, see [ARCHITECTURE.md](ARCHITECTURE.md#statistics). With the database of
 Compose:
 
 ```bash

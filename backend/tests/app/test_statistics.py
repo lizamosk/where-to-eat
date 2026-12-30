@@ -140,22 +140,20 @@ def test_a_search_is_answered_also_when_it_can_not_be_saved(world, caplog):
 
 
 def test_each_run_of_a_job_is_saved(world):
-    world.import_places(("Cafe A", 39.4, ["https://a.example/"]))
-    world.run_job("import-places")
+    world.overture.places = [("Cafe A", 39.4, ["https://a.example/"])]
     world.web.pages = {"/": "<p>Soup 1,00</p>"}
     world.ai.broken_by = "Soup"
-    world.run_job("read-menus")
+    world.work()
     imported, read = job_runs(world)
     assert (imported["job"], read["job"]) == ("import-overture", "read-menus")
-    assert imported["attributes"] == {"counts": {"new": 0, "merged": 0, "known": 1, "new_website": 0, "deleted": 0}}
+    assert imported["attributes"] == {"counts": {"new": 1, "merged": 0, "known": 0, "new_website": 0, "deleted": 0}}
     assert read["attributes"] == {"counts": {"failed": 1}, "errors": {"AiLimitReached: ModelQuotaExceededError": 1}}
     assert read["created_at"] <= world.clock.now and read["total_ms"] > 0
 
 
-def test_a_job_that_stops_with_an_error(world):
+def test_an_import_that_stops_with_an_error(world):
     world.overture.error = ConnectionError()
-    with pytest.raises(ConnectionError):
-        world.run_job("import-places")
+    world.work()
     [row] = job_runs(world)
     assert (row["job"], row["attributes"]) == ("import-overture", {"error": "ConnectionError"})
 
@@ -164,14 +162,11 @@ def test_a_job_that_stops_with_an_error(world):
     ("table", "logged"),
     [("job_runs", "Could not save the run of the job"), ("searches", "Could not forget old searches")],
 )
-def test_a_job_ends_as_before_when_statistics_fail(world, caplog, capsys, table, logged):
-    world.import_places(("Cafe A", 39.4))
+def test_the_worker_goes_on_when_statistics_fail(world, caplog, table, logged):
+    world.overture.places = [("Cafe A", 39.4)]
     with without_table(world, table):
-        assert world.run_job("import-places") == 0
-        world.overture.error = ConnectionError()
-        with pytest.raises(ConnectionError):
-            world.run_job("import-places")
-    assert capsys.readouterr().out.startswith("overture: 0 new, 0 merged, 1 known")
+        world.work()
+    assert world.named("Cafe A")
     assert logged in caplog.text
 
 
@@ -179,7 +174,7 @@ def test_old_searches_are_forgotten_also_when_the_run_can_not_be_saved(world):
     world.discover("soup")
     world.clock.later(days=366)
     with without_table(world, "job_runs"):
-        world.run_job("read-menus")
+        world.work()
     assert searches(world) == []
 
 
@@ -188,5 +183,5 @@ def test_searches_are_forgotten_after_a_year(world):
     world.clock.later(days=300)
     world.discover("paella")
     world.clock.later(days=66)
-    world.run_job("read-menus")
+    world.work()
     assert [row["dish"] for row in searches(world)] == ["paella"]

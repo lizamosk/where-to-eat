@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.scripts]
-where-to-eat = "where_to_eat.entrypoints.jobs:main"
+where-to-eat-worker = "where_to_eat.entrypoints.worker:main"
 
 [dependency-groups]
 dev = [
@@ -84,7 +84,6 @@ max-statements = 30
 "os.environ".msg = "Only entrypoints read the environment"
 
 [tool.ruff.lint.per-file-ignores]
-"src/where_to_eat/entrypoints/jobs.py" = ["T201"]
 "src/where_to_eat/adapters/overture.py" = ["ANN401", "TID251"]  # the library has no types
 "src/where_to_eat/application/*" = ["BLE001"]  # one restaurant or page must not stop the others
 "tests/*" = ["ANN", "ARG005", "PLR0915", "PLW1510", "PT018", "S"]

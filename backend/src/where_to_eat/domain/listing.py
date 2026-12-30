@@ -1,11 +1,14 @@
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from urllib.parse import urldefrag, urlsplit
 
 from where_to_eat.domain.geography import Address, Coordinates
 from where_to_eat.domain.names import spaced
 
+IMPORT_AGAIN_AFTER = timedelta(days=1)
+RETRY_IMPORT_AFTER = timedelta(hours=1)  # it failed, or its process has died
 DELIVERY = "ubereats|glovoapp|just-eat|deliveroo"
 # Not the restaurant's own site. Menus there are missing, closed for robots or old.
 OTHER_SITES = re.compile(

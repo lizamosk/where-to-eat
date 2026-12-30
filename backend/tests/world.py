@@ -1,3 +1,4 @@
+import threading
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid7
@@ -6,13 +7,12 @@ import psycopg
 from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
-from tests.fakes import FakeAi, FakeClock, FakeOverture, FakeWeb
+from tests.fakes import FakeAi, FakeClock, FakeOverture, FakeWeb, StopWhenIdle
 from where_to_eat.adapters.overture import read_places
 from where_to_eat.domain.dish import Dish
 from where_to_eat.domain.geography import Address, Coordinates
 from where_to_eat.domain.menu import READER_VERSION, Menu
 from where_to_eat.domain.restaurant import Checking, New, Restaurant
-from where_to_eat.entrypoints import jobs
 from where_to_eat.entrypoints.application import Application
 from where_to_eat.entrypoints.http import create_api
 from where_to_eat.entrypoints.settings import Settings
@@ -102,14 +102,15 @@ class World:
     def check(self, key):
         return self.app.check_menus(key, self.get(key).status).outcome.name
 
-    def read_menus(self, city="Valencia", limit=None):
-        """The printed lines, and the totals."""
+    def read_menus(self, limit=None):
+        """The logged lines, and the totals."""
         lines = []
-        totals = self.app.read_menus(lines.append, city and self.city(city), limit)
+        totals = self.app.read_menus(self.app.read_menus.due()[:limit], lines.append, threading.Event())
         return lines, dict(totals.by_result)
 
-    def run_job(self, *arguments):
-        return jobs.run(jobs.parser().parse_args(arguments), self.app)
+    def work(self):
+        """Until nothing is due."""
+        self.app.work(StopWhenIdle())
 
     def import_places(self, *places, corrections=None, source="overture"):
         """See FakeOverture."""
