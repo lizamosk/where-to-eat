@@ -89,7 +89,8 @@ killed leaves none, and nothing raises an alert.
 3. If nothing is due, or nothing in the batch worked, wait an hour: an outage must not mark all restaurants as failed.
 
 There is no queue: what is due follows from the tables, so a worker can stop at any moment. Asked to stop, it starts no more
-restaurants and finishes those it has started. If it is killed, they are checked again after 6 hours.
+restaurants and finishes those it has started. If it is killed, they are checked again after 6 hours. If the database
+stays down, it exits, so whatever runs it must start it again.
 
 Every log line, also of the API, has the time, the level, the host (the pod or the container) and the thread. The worker logs
 what it does and why, also when it skips an import or waits.

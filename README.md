@@ -57,11 +57,14 @@ opens the site by the computer's IP address.
 
 ## Fill the database
 
-The worker imports the restaurants of [Overture Maps](https://overturemaps.org) and then reads their menus. From `backend/`:
+The worker imports the restaurants of [Overture Maps](https://overturemaps.org) and then reads their menus. It costs AI
+money, so it does not start with the rest:
 
 ```bash
-uv run --env-file ../.env where-to-eat-worker
+docker compose up --build worker
 ```
+
+Or without a container, from `backend/`: `uv run --env-file ../.env where-to-eat-worker`.
 
 The import is free and takes about a minute and a half. A menu costs AI money, about 0.2-0.3 cents per restaurant. Stop it
 with Ctrl+C when you have enough: it finishes the menus it is reading, and goes on from there next time.
@@ -134,6 +137,8 @@ After a change of the API, the backend tests update `web/openapi.json`. Then run
 
 Publish a [release on GitHub](https://github.com/lizamosk/where-to-eat/releases/new) with a new tag like `v0.1.0`. After all
 checks, its images are at `ghcr.io/lizamosk/where-to-eat-api` and `ghcr.io/lizamosk/where-to-eat-web`, with the same tag.
+
+The worker is the image of the API with the command `where-to-eat-worker`: deploy both with the same tag.
 
 ## Data sources
 
