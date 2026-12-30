@@ -133,12 +133,13 @@ class Restaurant:
         self, menus: Iterable[Menu], pages_without_menu: Iterable[str], problems: Set[Problem]
     ) -> Restaurant:
         """No menus: we could not read any, so the old ones stay."""
-        menus = tuple(menus) or self.menus
+        found = tuple(menus)
+        is_ready = found or (self.menus and not problems)
         return replace(
             self,
-            menus=menus,
+            menus=found or self.menus,
             pages_without_menu=frozenset(pages_without_menu),
-            status=Ready(self._check.started_at) if menus else _without_menu(self._check, problems),
+            status=Ready(self._check.started_at) if is_ready else _without_menu(self._check, problems),
         )
 
     def fail_check(self, pages_without_menu: Iterable[str]) -> Restaurant:

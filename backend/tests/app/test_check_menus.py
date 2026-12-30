@@ -131,7 +131,7 @@ def test_failed_reading_keeps_old_dishes(world):
     before = world.get(cafe).status.checked_at
     assert world.check(cafe) == "NOTHING_READ"
     after = world.get(cafe)
-    assert world.dishes(cafe) == ["Soup"] and world.state(cafe) == "ready" and after.status.checked_at > before
+    assert world.dishes(cafe) == ["Soup"] and world.state(cafe) == "unreachable" and after.status.checked_at > before
 
 
 NO = "User-agent: *\nDisallow: /carta\n"
@@ -172,7 +172,7 @@ def test_blocked_site_keeps_old_dishes(world):
     cafe = world.add_with_menu("Cafe A", "Soup", url=f"{SITE}/carta")
     world.web.pages = {"/robots.txt": "User-agent: *\nDisallow: /"}
     world.check(cafe)
-    assert world.state(cafe) == "ready" and world.dishes(cafe) == ["Soup"]
+    assert world.state(cafe) == "blocked" and world.dishes(cafe) == ["Soup"]
 
 
 @pytest.mark.parametrize(

@@ -103,7 +103,7 @@ what it does and why, also when it skips an import or waits.
 3. The AI reads the dishes from the text, or from pictures of the page. A menu too long for one answer is read in halves.
 4. Dishes and prices that are not in the page's text are removed. Pictures can't be checked this way.
 5. Fewer than 5 dishes can be a teaser: then we also follow the links on those pages, and the rest of the website.
-6. If nothing works now, the old menus stay.
+6. If nothing works now, the old menus stay. But if the website is down, gone or blocks us, the state is `failed`.
 
 | State | Meaning | Checked again |
 |---|---|---|

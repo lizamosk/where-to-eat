@@ -62,8 +62,9 @@ def test_invalid_restaurant(change):
 def test_result_without_a_menu(problems, expected):
     done = started(NEW, NOW).finish_check([], ["page"], problems)
     assert done.status.reason is expected and done.pages_without_menu == {"page"}
-    kept = started(with_status(Ready(NOW)), NOW).finish_check([], [], problems)
-    assert kept.status == Ready(NOW) and kept.menus == (MENU,)  # old dishes stay
+    kept = check(with_status(Ready(NOW)), NOW, *problems)
+    assert kept.menus == (MENU,)  # old dishes stay
+    assert kept.status == (done.status if problems else Ready(NOW))
 
 
 def check(restaurant, now, *problems):
