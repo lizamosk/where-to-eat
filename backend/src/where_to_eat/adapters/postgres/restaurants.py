@@ -20,6 +20,7 @@ from where_to_eat.domain.menu_check import MenuFound
 from where_to_eat.domain.names import letters
 from where_to_eat.domain.restaurant import (
     Checking,
+    Deleted,
     Failed,
     New,
     Ready,
@@ -67,6 +68,8 @@ class StatusColumns:
                 return cls("ready", None, checked_at, version)
             case Failed(checked_at, reason, version, no_domain_since):
                 return cls("failed", reason.value, checked_at, version, no_domain_since)
+            case Deleted():
+                return cls("deleted", "not_listed")
 
     def status(self) -> Status:
         match self:
@@ -78,6 +81,8 @@ class StatusColumns:
                 return Ready(at, version)
             case StatusColumns("failed", str(reason), datetime() as at, int(version), since):
                 return Failed(at, Reason(reason), version, since)
+            case StatusColumns("deleted", "not_listed", None, None, None):
+                return Deleted()
             case _:
                 raise CorruptRow(f"{self}")
 
@@ -181,10 +186,10 @@ class Restaurants:
         except ExclusionViolation as error:
             raise DuplicateRestaurant(restaurant.name) from error
 
-    def start_check(self, restaurant_id: UUID, seen: Status, check: Checking) -> None:
+    def save_status(self, restaurant_id: UUID, seen: Status, status: Status) -> None:
         """Of all who have seen the same status, in any process, only one succeeds. The others get StaleRestaurant."""
         with self._pool.connection() as conn:
-            _save_status(conn, restaurant_id, seen, check)
+            _save_status(conn, restaurant_id, seen, status)
 
     def save(self, restaurant: Restaurant, seen: Status) -> None:
         """`seen`: the status that it had before our change."""
@@ -273,6 +278,11 @@ class Restaurants:
             ).fetchall()
         return {source_id: Known(key, website) for source_id, key, website in rows}
 
+    def listed(self) -> set[UUID]:
+        """In any source."""
+        with self._pool.connection() as conn:
+            return set(conn.cursor(row_factory=scalar_row).execute("SELECT DISTINCT restaurant_id FROM listings"))
+
     def closest_with_name(self, name: str, city: City, location: Coordinates) -> Known:
         with self._pool.connection() as conn:
             row = (
@@ -288,7 +298,7 @@ class Restaurants:
             raise LookupError(f"no restaurant {name} in {city.name}")
         return row
 
-    def save_listings(self, source: str, listings: Mapping[UUID, Sequence[Listing]]) -> None:
+    def replace_listings(self, source: str, listings: Mapping[UUID, Sequence[Listing]]) -> None:
         rows = [(source, one.id, key, list(one.kinds)) for key, group in listings.items() for one in group]
         with self._pool.connection() as conn, conn.cursor() as cursor:
             cursor.executemany(
@@ -297,25 +307,10 @@ class Restaurants:
                 "WHERE listings.kinds IS DISTINCT FROM excluded.kinds",
                 rows,
             )
-
-    def remove_unlisted(self, source: str, cities: Sequence[City], *, listed: Sequence[str]) -> int:
-        """Those that nobody checked, and that are in no source any more. `listed`: all IDs that this source has now."""
-        with self._pool.connection() as conn:
-            rows = conn.cursor(row_factory=scalar_row).execute(
-                "SELECT id FROM restaurants r WHERE state = 'new' AND city_id = ANY(%s) "
-                "AND NOT EXISTS (SELECT 1 FROM menus m WHERE m.restaurant_id = r.id) FOR UPDATE",
-                [[city.id for city in cities]],
+            cursor.execute(
+                "DELETE FROM listings WHERE source = %s AND source_id <> ALL(%s)",
+                [source, [source_id for _, source_id, *_ in rows]],
             )
-            unchecked = list(rows)
-            conn.execute(
-                "DELETE FROM listings WHERE restaurant_id = ANY(%s) AND source = %s AND source_id <> ALL(%s)",
-                [unchecked, source, list(listed)],
-            )
-            return conn.execute(
-                "DELETE FROM restaurants r WHERE id = ANY(%s) "
-                "AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.restaurant_id = r.id)",
-                [unchecked],
-            ).rowcount
 
 
 def _dishes(conn: Connection[TupleRow], menu_ids: Sequence[UUID]) -> defaultdict[UUID, list[Dish]]:

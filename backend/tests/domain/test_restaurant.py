@@ -9,6 +9,7 @@ from where_to_eat.domain.geography import City, Coordinates
 from where_to_eat.domain.restaurant import (
     FINDER_VERSION,
     Checking,
+    Deleted,
     Failed,
     InvalidRestaurant,
     New,
@@ -17,6 +18,9 @@ from where_to_eat.domain.restaurant import (
     Reason,
     Restaurant,
     Summary,
+    TooManyDeleted,
+    after_import,
+    refuse_mass_deletion,
     start_check,
 )
 
@@ -104,6 +108,25 @@ def test_another_website():
     assert (corrected.status, corrected.menus, corrected.website) == (New(), (), None)
 
 
+@pytest.mark.parametrize("status", [New(), Checking(NOW), Ready(NOW), Failed(NOW, Reason.NO_MENU)])
+def test_only_a_listed_restaurant_stays(status):
+    assert after_import(status, is_listed=True) == status
+    assert after_import(status, is_listed=False) == Deleted()
+
+
+def test_a_deleted_restaurant_that_is_listed_again():
+    assert after_import(Deleted(), is_listed=True) == New()
+    assert after_import(Deleted(), is_listed=False) == Deleted()
+
+
+def test_no_import_deletes_more_than_half():
+    a, b, c, d = (uuid7() for _ in range(4))
+    refuse_mass_deletion(before=set(), after=set())
+    refuse_mass_deletion(before={a, b, c, d}, after={a, b})
+    with pytest.raises(TooManyDeleted, match="3 of 4"):
+        refuse_mass_deletion(before={a, b, c, d}, after={a})
+
+
 OLD = NOW - timedelta(days=90)
 FINAL = (Reason.NO_MENU, Reason.BLOCKED, Reason.WEBSITE_GONE)
 
@@ -125,6 +148,7 @@ def is_due(status, **more):
         *[(Failed(NOW, reason), 0, False) for reason in FINAL],
         *[(Failed(OLD, reason), 0, True) for reason in FINAL],
         (Failed(NOW, Reason.NO_MENU, FINDER_VERSION - 1), 0, True),
+        (Deleted(), 9, False),
         (Ready(NOW), 1, False),
         (Ready(OLD), 9, True),
         (Ready(NOW, FINDER_VERSION - 1), 4, True),  # a tiny menu, and we look in a better way now

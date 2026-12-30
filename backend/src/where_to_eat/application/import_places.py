@@ -1,5 +1,6 @@
 from collections import defaultdict
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from uuid import UUID, uuid7
 
@@ -7,7 +8,7 @@ from where_to_eat.adapters.postgres.cities import Cities
 from where_to_eat.adapters.postgres.restaurants import DuplicateRestaurant, Known, Restaurants, StaleRestaurant
 from where_to_eat.domain.geography import City
 from where_to_eat.domain.listing import Listing
-from where_to_eat.domain.restaurant import Restaurant
+from where_to_eat.domain.restaurant import Deleted, Restaurant, after_import, refuse_mass_deletion
 
 
 class CityNotSupported(Exception):
@@ -20,7 +21,7 @@ class Imported:
     merged: int = 0  # a source can have a restaurant twice
     known: int = 0
     new_website: int = 0
-    removed: int = 0
+    deleted: int = 0
 
 
 class ImportPlaces:
@@ -36,6 +37,10 @@ class ImportPlaces:
             key=lambda listing: (not listing.is_corrected, listing.id),
         )
         known = self._restaurants.known_listings(source)
+        refuse_mass_deletion(
+            before={ours.restaurant_id for ours in known.values()},
+            after={known[listing.id].restaurant_id for listing in wanted if listing.id in known},
+        )
         listings_of: defaultdict[UUID, list[Listing]] = defaultdict(list)
         decided: set[UUID] = set()
         result = Imported()
@@ -51,10 +56,14 @@ class ImportPlaces:
                 decided.add(ours.restaurant_id)
                 if listing.website != ours.website:
                     result.new_website += self._change_website(ours.restaurant_id, listing)
-        self._restaurants.save_listings(source, listings_of)
-        result.removed = self._restaurants.remove_unlisted(
-            source, list(cities.values()), listed=[listing.id for listing in wanted]
-        )
+        self._restaurants.replace_listings(source, listings_of)
+        listed = self._restaurants.listed()
+        for one in self._restaurants.summaries(None):
+            status = after_import(one.status, is_listed=one.id in listed)
+            if status != one.status:
+                with suppress(StaleRestaurant):  # the next import does it
+                    self._restaurants.save_status(one.id, one.status, status)
+                    result.deleted += isinstance(status, Deleted)
         return result
 
     def _city(self, name: str) -> City:

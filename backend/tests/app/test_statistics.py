@@ -154,7 +154,7 @@ def test_each_run_of_a_job_is_saved(world):
     run(world, "read-menus")
     imported, read = job_runs(world)
     assert (imported["job"], read["job"]) == ("import-overture", "read-menus")
-    assert imported["attributes"] == {"counts": {"new": 0, "merged": 0, "known": 1, "new_website": 0, "removed": 0}}
+    assert imported["attributes"] == {"counts": {"new": 0, "merged": 0, "known": 1, "new_website": 0, "deleted": 0}}
     assert read["attributes"] == {"counts": {"failed": 1}, "errors": {"AiLimitReached: ModelQuotaExceededError": 1}}
     assert read["created_at"] <= world.clock.now and read["total_ms"] > 0
 
