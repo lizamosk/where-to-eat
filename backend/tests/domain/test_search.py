@@ -11,12 +11,15 @@ from where_to_eat.domain.search import (
     NotADish,
     Place,
     PlaceWithDishes,
+    SearchResult,
     best_first,
+    dishes_by_match,
+    result_of,
 )
 
 
-def understood(typed, groups=(), diets=(), similar=()):
-    return DishQuery.understood(typed, groups, "", (), diets, similar)
+def understood(typed, groups=(), diets=(), similar=(), cooking=()):
+    return DishQuery.understood(typed, groups, "", diets, cooking, similar)
 
 
 @pytest.mark.parametrize(
@@ -43,6 +46,12 @@ def test_diet_in_the_wrong_list():
     groups = [("vegetarian", "vegan"), ("burger", "veggie burger"), ()]
     query = understood("vegetarian burger", groups)
     assert (query.groups, query.diets) == ((groups[1],), (groups[0],))
+
+
+def test_cooking_in_the_wrong_list():
+    rice, fried = ("rice",), ("fried", "deep-fried")
+    query = understood("fried rice", [("fried",), rice], cooking=[fried, ()])
+    assert (query.groups, query.cooking) == ((rice,), (fried,))
 
 
 def test_not_a_dish():
@@ -80,3 +89,26 @@ def test_words_in_a_restaurants_name():
     assert DishQuery((acai, bowl), main="bowl").restaurant_name_groups == (acai,)
     assert DishQuery((bowl,), main="bowl").restaurant_name_groups == (bowl,)
     assert DishQuery((acai, bowl), main="bowl", diets=(vegan,)).restaurant_name_groups == (acai, vegan)
+    fried, rice = ("fried",), ("rice",)
+    assert DishQuery((rice,), main="rice", cooking=(fried,)).restaurant_name_groups == (rice,)
+    assert DishQuery((), diets=(vegan,), cooking=(fried,)).restaurant_name_groups == (vegan,)
+    assert DishQuery((), cooking=(fried,)).restaurant_name_groups == (fried,)
+
+
+@pytest.mark.parametrize(
+    ("places", "maybe", "result"),
+    [
+        ([found("Cafe", Match.PARTIAL), found("Cafe", Match.EXACT)], [], SearchResult.FOUND),
+        ([found("Cafe", Match.SIMILAR)], places("Cafe"), SearchResult.FOUND),
+        ([found("Cafe", Match.ALTERNATIVE, Match.NEAR, Match.PARTIAL)], places("Cafe"), SearchResult.WEAK_ONLY),
+        ([], places("Cafe"), SearchResult.MAYBE_ONLY),
+        ([], [], SearchResult.NOTHING),
+    ],
+)
+def test_result_of_a_search(places, maybe, result):
+    assert result_of(places, maybe) is result
+
+
+def test_dishes_by_match():
+    places = [found("Cafe", Match.EXACT, Match.NEAR), found("Cafe", Match.EXACT)]
+    assert dishes_by_match(places) == {"exact": 2, "similar": 0, "alternative": 0, "near": 1, "partial": 0}

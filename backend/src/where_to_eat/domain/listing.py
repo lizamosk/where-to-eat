@@ -1,11 +1,14 @@
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from urllib.parse import urldefrag, urlsplit
 
 from where_to_eat.domain.geography import Address, Coordinates
 from where_to_eat.domain.names import spaced
 
+IMPORT_AGAIN_AFTER = timedelta(days=1)
+RETRY_IMPORT_AFTER = timedelta(hours=1)  # it failed, or its process has died
 DELIVERY = "ubereats|glovoapp|just-eat|deliveroo"
 # Not the restaurant's own site. Menus there are missing, closed for robots or old.
 OTHER_SITES = re.compile(
@@ -13,13 +16,7 @@ OTHER_SITES = re.compile(
     rf"|{DELIVERY})\.[a-z.]+$"
 )
 BAR = "alcoholic_beverage_venue"  # all kinds of bars
-SKIPPED_KINDS = {
-    *(BAR, "winery", "brewery", "lounge", "hookah_bar"),
-    *("food_delivery_service", "caterer", "food_truck_stand"),
-}
-FOOD_NAMES = re.compile(
-    r"restaur|tabern|tasca|gastro|bistr|arroce|asador|cocina|kitchen|grill|brasa|pizz|burger|tapa", re.I
-)
+CATERER = "caterer"
 BETTING = re.compile(r"sportium|apuestas|codere|luckia", re.I)
 # Some addresses in the city's border are of another town. These names are parts of the city
 CITY_PARTS = {"Valencia": {"valencia", "el palmar", "poblados maritimos"}}
@@ -44,13 +41,9 @@ class Listing:
         parts = CITY_PARTS.get(self.city)
         if parts and self.address and self.address.city and spaced(self.address.city).strip() not in parts:
             return False
-        if BETTING.search(f"{self.name} {self.website}"):
+        if CATERER in self.kinds or BETTING.search(f"{self.name} {self.website}"):
             return False
         return BAR not in self.kinds or self.website is not None
-
-
-def is_worth_reading(name: str, kinds: Sequence[str]) -> bool:
-    return SKIPPED_KINDS.isdisjoint(kinds) or bool(FOOD_NAMES.search(name))
 
 
 def own_site(urls: Sequence[str]) -> str | None:

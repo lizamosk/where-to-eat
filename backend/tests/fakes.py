@@ -8,6 +8,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import httpx2
+import shapely
+
+from where_to_eat.adapters.overture import BORDER
 
 SITE = "https://a.example"
 FOOD = "<p>Sopa 5,50</p><p>Paella 14,00</p><p>Tortilla 7,00</p><p>Pollo 11,50</p><p>Flan 4,50</p>"
@@ -19,7 +22,7 @@ def links_to(*addresses):
 
 
 class FakeWeb(httpx2.BaseTransport):
-    """Pages by path, on every host. A page is HTML, "->address", bytes, a status, an error, or a function."""
+    """Pages by path, on every host. A page is HTML, "->address", bytes, a status, an error, a response, or a function."""
 
     def __init__(self):
         self.pages = {}
@@ -33,6 +36,8 @@ class FakeWeb(httpx2.BaseTransport):
             page = page()
         if isinstance(page, Exception):
             raise page
+        if isinstance(page, httpx2.Response):
+            return page
         if isinstance(page, int):
             return httpx2.Response(page)
         if isinstance(page, bytes):  # no content type on purpose: some servers forget it
@@ -40,6 +45,43 @@ class FakeWeb(httpx2.BaseTransport):
         if page.startswith("->"):
             return httpx2.Response(302, headers={"location": page[2:]})
         return httpx2.Response(200, headers={"content-type": "text/html"}, text=page)
+
+
+class FakeOverture:
+    """Places as (name, lat) and more: websites, kind, town, status. The ID is "o1", "o2"..."""
+
+    def __init__(self):
+        self.places = []
+        self.error = None
+
+    def __call__(self, kind):
+        if self.error:
+            raise self.error
+        if kind == "division_area":
+            border = shapely.to_wkb(shapely.box(-1, 39, 0, 40))
+            return [{"division_id": BORDER, "class": "land", "geometry": border}]
+        return (self.place(f"o{number}", *place) for number, place in enumerate(self.places, 1))
+
+    @staticmethod
+    def place(key, name, lat, *rest):
+        more = dict(zip(("websites", "kind", "town", "status"), rest, strict=False))
+        return {
+            "id": key,
+            "names": {"primary": name},
+            "taxonomy": {"hierarchy": ["food_and_drink", more.get("kind", "restaurant")]},
+            "confidence": 0.96,
+            "operating_status": more.get("status"),
+            "websites": more.get("websites"),
+            "addresses": [
+                {
+                    "freeform": "Overture street",
+                    "postcode": "46001",
+                    "locality": more.get("town", "Valencia"),
+                    "country": "ES",
+                }
+            ],
+            "geometry": shapely.to_wkb(shapely.Point(-0.3, lat)),
+        }
 
 
 class FakeAi(httpx2.AsyncBaseTransport):
@@ -78,7 +120,7 @@ class FakeAi(httpx2.AsyncBaseTransport):
         parts = [content] if isinstance(content, str) else [part.get("text") for part in content]
         if "restaurant menu" not in json.dumps(body["messages"][0]):
             self.searches.append(parts[0])
-            blank = {"groups": [], "main": "", "wider": [], "diet": [], "similar": []}
+            blank = {"groups": [], "main": "", "wider": [], "diet": [], "cooking": [], "similar": []}
             return self.reply(self.search if isinstance(self.search, httpx2.Response) else blank | self.search)
         self.menus.append(parts)
         if self.gate:
@@ -115,6 +157,14 @@ class FakeClock:
 
     def later(self, **more: float):
         self.now += timedelta(**more)
+
+
+class StopWhenIdle(threading.Event):
+    """Stops the worker when it has nothing to do, instead of waiting."""
+
+    def wait(self, _timeout=None):
+        self.set()
+        return True
 
 
 def until(condition: Callable[[], object]):

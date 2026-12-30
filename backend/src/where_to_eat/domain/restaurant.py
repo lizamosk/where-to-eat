@@ -1,77 +1,91 @@
-from collections.abc import Iterable, Set
+from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from enum import Enum, auto
+from enum import Enum
 from urllib.parse import urlsplit
 from uuid import UUID
 
 from where_to_eat.domain.geography import Address, City, Coordinates
-from where_to_eat.domain.listing import is_worth_reading
 from where_to_eat.domain.menu import FEW_DISHES, Menu
 from where_to_eat.domain.names import is_generic
 
-FINDER_VERSION = 2  # raise it after changing how we find menus: places with no menu or a tiny one are checked again
+FINDER_VERSION = 2  # raise it after changing how we find menus: failed checks and tiny menus are checked again
 CHECK_AGAIN_AFTER = timedelta(days=90)
-GONE_AFTER = timedelta(days=1)  # without a domain. We could be without internet ourselves, so once is not enough
+RETRY_ERROR_AFTER = timedelta(days=1)
+ABANDONED_AFTER = timedelta(hours=6)  # a check that is still not over: its process has died
+READ_OLD_AGAIN_AFTER = timedelta(days=7)  # not at once: a menu that can't be read again stays old
 
 
 class InvalidRestaurant(Exception):
     pass
 
 
-class Problem(Enum):
-    NO_DOMAIN = auto()
-    BLOCKED = auto()
-    DOWN = auto()
-
-
-@dataclass(frozen=True, slots=True)
-class NeverChecked:
+class TooManyDeleted(Exception):
     pass
 
 
+class Reason(Enum):
+    """Of several problems in one check, the first in this order is the reason."""
+
+    NO_DOMAIN = "no_domain"  # the restaurant itself can still be open
+    UNREACHABLE = "unreachable"
+    BLOCKED = "blocked"
+    PAGE_MISSING = "page_missing"
+    NO_MENU = "no_menu"
+    ERROR = "error"  # ours, or the AI's
+
+
+DOWN = (Reason.NO_DOMAIN, Reason.UNREACHABLE)
+
+
 @dataclass(frozen=True, slots=True)
-class CheckFailed:
-    """Our own error, or the AI's."""
-
-    checked_at: datetime
+class Running:
+    started_at: datetime
+    times_down: int = 0  # in a row, before this check
 
 
 @dataclass(frozen=True, slots=True)
-class Ready:
-    checked_at: datetime
+class Found:
+    started_at: datetime
     finder_version: int = FINDER_VERSION
 
 
 @dataclass(frozen=True, slots=True)
-class NoMenu:
-    checked_at: datetime
+class Failed:
+    started_at: datetime
+    reason: Reason
+    times_down: int = 0  # in a row, with this check
     finder_version: int = FINDER_VERSION
+    error: str | None = None
+
+    def __post_init__(self) -> None:
+        if (self.reason in DOWN) != (self.times_down > 0):
+            raise InvalidRestaurant(f"{self.reason}, but {self.times_down} times down")
+
+    @property
+    def retry_after(self) -> timedelta:
+        if self.reason is Reason.ERROR:
+            return RETRY_ERROR_AFTER
+        if self.reason in DOWN:
+            return timedelta(days=min(7 * 2 ** (self.times_down - 1), CHECK_AGAIN_AFTER.days))
+        return CHECK_AGAIN_AFTER
 
 
-@dataclass(frozen=True, slots=True)
-class Blocked:
-    checked_at: datetime
-    finder_version: int = FINDER_VERSION
+type Check = Running | Found | Failed
 
 
-@dataclass(frozen=True, slots=True)
-class Unreachable:
-    checked_at: datetime
-    finder_version: int = FINDER_VERSION
-    no_domain_since: datetime | None = None
+class State(Enum):
+    ACTIVE = "active"
+    DELETED = "deleted"  # no source lists it any more. It can come back
 
 
-@dataclass(frozen=True, slots=True)
-class WebsiteGone:
-    """The domain does not exist any more. The restaurant itself can still be open."""
-
-    checked_at: datetime
-    no_domain_since: datetime
-    finder_version: int = FINDER_VERSION
+def state_after_import(*, is_listed: bool) -> State:
+    return State.ACTIVE if is_listed else State.DELETED
 
 
-type Status = NeverChecked | CheckFailed | Ready | NoMenu | Blocked | Unreachable | WebsiteGone
+def refuse_mass_deletion(before: Set[UUID], after: Set[UUID]) -> None:
+    if len(gone := before - after) > len(before) / 2:
+        raise TooManyDeleted(f"{len(gone)} of {len(before)} restaurants are gone: the source must be incomplete")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -82,18 +96,18 @@ class Restaurant:
     location: Coordinates
     address: Address | None = None
     website: str | None = None
-    status: Status = NeverChecked()
+    last_check: Check | None = None  # of its present website
     menus: tuple[Menu, ...] = ()
     pages_without_menu: frozenset[str] = frozenset()  # their hashes: the AI is not paid again for them
-    revision: int = 1  # counts the saves, so a late save does not overwrite a newer one
+    version: int = 1
 
     def __post_init__(self) -> None:
         if not self.name.strip():
             raise InvalidRestaurant("a restaurant needs a name")
         if self.website is not None and not self.website.startswith(("https://", "http://")):
             raise InvalidRestaurant(f"{self.name}: website {self.website!r}")
-        if isinstance(self.status, Ready) and not self.menus:
-            raise InvalidRestaurant(f"{self.name} is ready without a menu")
+        if isinstance(self.last_check, Found) and not self.menus:
+            raise InvalidRestaurant(f"{self.name}: a menu was found, but there is none")
 
     @property
     def dish_count(self) -> int:
@@ -108,28 +122,39 @@ class Restaurant:
             return None
         return host.removeprefix("www.") if host else None
 
+    def start_check(self, now: datetime) -> Restaurant:
+        before = self.last_check
+        return replace(self, last_check=Running(now, before.times_down if isinstance(before, Running | Failed) else 0))
+
+    @property
+    def _running(self) -> Running:
+        if not isinstance(self.last_check, Running):
+            raise InvalidRestaurant(f"{self.name} is not being checked")
+        return self.last_check
+
     def finish_check(
-        self, now: datetime, menus: Iterable[Menu], pages_without_menu: Iterable[str], problems: Set[Problem]
+        self, menus: Iterable[Menu], pages_without_menu: Iterable[str], problems: Mapping[Reason, str]
     ) -> Restaurant:
-        """`now` is when the check started. No menus: we could not read any, so the old ones stay."""
-        menus = tuple(menus) or self.menus
+        """No menus: we could not read any, so the old ones stay."""
+        found = tuple(menus)
         return replace(
             self,
-            menus=menus,
+            menus=found or self.menus,
             pages_without_menu=frozenset(pages_without_menu),
-            status=Ready(now) if menus else _without_menu(self.status, problems, now),
+            last_check=Found(self._running.started_at) if found else _without_menu(self._running, problems),
         )
 
-    def fail_check(self, now: datetime, pages_without_menu: Iterable[str]) -> Restaurant:
-        return replace(self, status=CheckFailed(now), pages_without_menu=frozenset(pages_without_menu))
+    def fail_check(self, pages_without_menu: Iterable[str], error: str) -> Restaurant:
+        failed = Failed(self._running.started_at, Reason.ERROR, error=error)
+        return replace(self, last_check=failed, pages_without_menu=frozenset(pages_without_menu))
 
     def change_website(self, website: str | None) -> Restaurant:
         """Its menus stay until the new website is read."""
-        return replace(self, website=website, status=self.status if isinstance(self.status, Ready) else NeverChecked())
+        return replace(self, website=website, last_check=None)
 
     def correct_website(self, website: str | None) -> Restaurant:
         """The old one was of another restaurant, and so are its menus."""
-        return replace(self.change_website(website), status=NeverChecked(), menus=())
+        return replace(self.change_website(website), menus=())
 
     def with_name_from(self, menu_names: Iterable[str]) -> Restaurant:
         """Sources call some places just "Restaurant": take the name on a menu, if it says more."""
@@ -137,15 +162,10 @@ class Restaurant:
         return replace(self, name=better) if better and is_generic(self.name) else self
 
 
-def _without_menu(before: Status, problems: Set[Problem], now: datetime) -> Status:
-    if Problem.NO_DOMAIN in problems:
-        since = (before.no_domain_since if isinstance(before, Unreachable | WebsiteGone) else None) or now
-        return WebsiteGone(now, since) if now - since >= GONE_AFTER else Unreachable(now, no_domain_since=since)
-    if Problem.BLOCKED in problems:
-        return Blocked(now)
-    if Problem.DOWN in problems:
-        return Unreachable(now)
-    return NoMenu(now)
+def _without_menu(check: Running, problems: Mapping[Reason, str]) -> Failed:
+    reason = next((reason for reason in Reason if reason in problems), Reason.NO_MENU)
+    times_down = check.times_down + 1 if reason in DOWN else 0
+    return Failed(check.started_at, reason, times_down, error=problems.get(reason))
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,24 +175,30 @@ class Summary:
     id: UUID
     name: str
     website: str | None
-    status: Status
-    kinds: tuple[str, ...] | None  # None: no source says it
+    state: State
+    last_check: Check | None
+    version: int
     dish_count: int
     has_old_reading: bool
 
     @property
     def waiting_since(self) -> datetime:
-        return datetime.min.replace(tzinfo=UTC) if isinstance(self.status, NeverChecked) else self.status.checked_at
+        return self.last_check.started_at if self.last_check else datetime.min.replace(tzinfo=UTC)
 
     def is_due(self, now: datetime) -> bool:
-        worth_reading = self.website is not None and self.kinds is not None and is_worth_reading(self.name, self.kinds)
-        if not self.dish_count and not worth_reading:
+        has_something_to_check = self.website or self.dish_count  # a menu has an address too
+        if self.state is State.DELETED or not has_something_to_check:
             return False
-        match self.status:
-            case NeverChecked() | CheckFailed() | Unreachable():
+        match self.last_check:
+            case None:
                 return True
-            case Ready(checked_at, finder_version):
+            case Running(started_at):
+                return now - started_at >= ABANDONED_AFTER
+            case Found(started_at, finder_version):
                 better_way = finder_version < FINDER_VERSION and self.dish_count < FEW_DISHES
-                return better_way or self.has_old_reading or now - checked_at >= CHECK_AGAIN_AFTER
-            case NoMenu(checked_at, version) | Blocked(checked_at, version) | WebsiteGone(checked_at, _, version):
-                return version < FINDER_VERSION or now - checked_at >= CHECK_AGAIN_AFTER
+                wait = READ_OLD_AGAIN_AFTER if self.has_old_reading else CHECK_AGAIN_AFTER
+                return better_way or now - started_at >= wait
+            case Failed(started_at, reason, finder_version=finder_version) as failed:
+                is_old_unread = self.has_old_reading and reason is Reason.NO_MENU
+                wait = READ_OLD_AGAIN_AFTER if is_old_unread else failed.retry_after
+                return finder_version < FINDER_VERSION or now - started_at >= wait

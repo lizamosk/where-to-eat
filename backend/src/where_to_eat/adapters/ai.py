@@ -1,10 +1,11 @@
 import asyncio
 import threading
 from collections.abc import Sequence
+from dataclasses import replace
 
 import httpx2
 from pydantic import BaseModel, Field
-from pydantic_ai import Agent, BinaryContent, ModelProfile, NativeOutput, UsageLimits
+from pydantic_ai import Agent, BinaryContent, ModelProfile, NativeOutput, RunUsage, UsageLimits
 from pydantic_ai.exceptions import AgentRunError, ModelHTTPError, OutputTokenLimitExceeded
 from pydantic_ai.models.openrouter import OpenRouterModel
 from pydantic_ai.providers.openrouter import OpenRouterProvider
@@ -17,6 +18,7 @@ MAX_SPLITS = 2
 MAX_TEXT = 100_000  # shortcut: cuts very long pages, split them if dishes are missing
 
 type Part = str | BinaryContent
+Usage = RunUsage
 
 
 class AiError(Exception):
@@ -53,6 +55,10 @@ class SearchAnswer(BaseModel):
         description="Extra words, not in groups: the family of each food that is not main, and its other members"
     )
     diet: list[list[str]] = Field(description="Diets the user asked for, one group each. Empty if none")
+    cooking: list[list[str]] = Field(
+        description="How the user wants the food prepared, one group each: the user's word in English first, then other "
+        "names for the same way. Empty if not said"
+    )
     similar: list[str] = Field(description="Up to 5 similar dishes that keep the most important ingredient")
 
 
@@ -103,6 +109,8 @@ UNDERSTANDER_INSTRUCTIONS = (
     "Diets go only to diet, never to groups: 'vegan burger' -> groups [['burger', 'hamburger']], diet [['vegan', "
     "'plant based']]. 'gluten free pizza' or 'pizza without gluten' -> diet [['gluten free', 'celiac']]. "
     "'vegetarian' -> [['vegetarian', 'veggie', 'vegan']], but for 'vegan' never add vegetarian. "
+    "How the food is prepared goes only to cooking, never to groups: 'pulled beef' -> groups [['beef', 'veal']], "
+    "main 'beef', cooking [['pulled', 'shredded']]; 'fried rice' -> groups [['rice']], cooking [['fried']]. "
     "similar has up to 5 similar dishes that keep the most important ingredient the user named, those with it first: "
     "'salmon pancakes' -> ['salmon crepe', 'salmon blini', 'salmon waffle']. The kind of dish is last, without diet "
     "words. "
@@ -113,6 +121,7 @@ UNDERSTANDER_INSTRUCTIONS = (
 
 class Ai:
     def __init__(self, api_key: str, model: str, transport: httpx2.AsyncBaseTransport | None = None) -> None:
+        self.model_name = model
         http = httpx2.AsyncClient(transport=transport, timeout=600) if transport else None
         self._model = OpenRouterModel(
             model,
@@ -155,17 +164,18 @@ class Ai:
             language=answer.language,
         )
 
-    def understand(self, dish: str) -> DishQuery:
+    def understand(self, dish: str, usage: Usage) -> DishQuery:
         """Raises AiError, or NotADish."""
-        answer = self._ask(self._search_agent, [dish])
-        return DishQuery.understood(
+        answer = self._ask(self._search_agent, [dish], usage)
+        query = DishQuery.understood(
             dish,
             groups=map(tuple, answer.groups),
             main=answer.main,
-            wider=tuple(answer.wider),
             diets=map(tuple, answer.diet),
+            cooking=map(tuple, answer.cooking),
             similar=tuple(answer.similar),
         )
+        return replace(query, wider=tuple(answer.wider))
 
     def _read(self, prompt: list[Part], splits: int = MAX_SPLITS) -> MenuAnswer:
         """A very long menu does not fit in one answer: then in halves, at most 4 parts. A failed answer costs too."""
@@ -182,8 +192,8 @@ class Ai:
             language=two.language if one.language is None else one.language,
         )
 
-    def _ask[T](self, agent: Agent[None, T], prompt: Sequence[Part]) -> T:
-        run = agent.run(prompt, model=self._model, usage_limits=UsageLimits(request_limit=6))
+    def _ask[T](self, agent: Agent[None, T], prompt: Sequence[Part], usage: Usage | None = None) -> T:
+        run = agent.run(prompt, model=self._model, usage=usage, usage_limits=UsageLimits(request_limit=6))
         try:
             return asyncio.run_coroutine_threadsafe(run, self._loop).result().output
         except OutputTokenLimitExceeded as error:

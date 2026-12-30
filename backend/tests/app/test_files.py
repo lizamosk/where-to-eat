@@ -49,7 +49,7 @@ def test_broken_file(world):
     world.web.pages = {"/": b"%PDF-1.4 broken"}
     cafe = world.add()
     world.check(cafe)
-    assert world.state(cafe) == "no_menu" and not world.ai.menus
+    assert world.checked(cafe) == "no_menu" and not world.ai.menus
 
 
 @pytest.mark.parametrize("size", [(200, 1700), (1700, 200), (595, 842), (10, 9000)])
@@ -106,4 +106,4 @@ def test_long_menu_that_cannot_be_split(world, page, calls):
     cafe = world.add()
     with pytest.raises(AiError, match="too long"):
         world.check(cafe)
-    assert world.state(cafe) == "failed" and len(world.ai.menus) == calls
+    assert world.checked(cafe) == "error" and len(world.ai.menus) == calls

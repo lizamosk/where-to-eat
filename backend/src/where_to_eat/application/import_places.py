@@ -1,16 +1,24 @@
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
+from itertools import islice
 from uuid import UUID, uuid7
 
 from where_to_eat.adapters.postgres.cities import Cities
+from where_to_eat.adapters.postgres.listings import Listings
 from where_to_eat.adapters.postgres.restaurants import DuplicateRestaurant, Known, Restaurants, StaleRestaurant
 from where_to_eat.domain.geography import City
 from where_to_eat.domain.listing import Listing
-from where_to_eat.domain.restaurant import Restaurant
+from where_to_eat.domain.restaurant import Restaurant, State, refuse_mass_deletion, state_after_import
+
+MAX_PLACES = 100_000  # all of them are in memory, about 1 KB each
 
 
 class CityNotSupported(Exception):
+    pass
+
+
+class TooManyPlaces(Exception):
     pass
 
 
@@ -20,22 +28,30 @@ class Imported:
     merged: int = 0  # a source can have a restaurant twice
     known: int = 0
     new_website: int = 0
-    removed: int = 0
+    deleted: int = 0
 
 
 class ImportPlaces:
-    def __init__(self, restaurants: Restaurants, cities: Cities) -> None:
+    def __init__(self, restaurants: Restaurants, listings: Listings, cities: Cities) -> None:
         self._restaurants = restaurants
+        self._listings = listings
         self._cities = cities
 
-    def __call__(self, source: str, listings: Sequence[Listing]) -> Imported:
+    def __call__(self, source: str, listings: Iterable[Listing]) -> Imported:
+        listings = list(islice(listings, MAX_PLACES + 1))
+        if len(listings) > MAX_PLACES:
+            raise TooManyPlaces(f"{source} has more than {MAX_PLACES} places")
         cities = {name: self._city(name) for name in {listing.city for listing in listings}}
         # Of two duplicates always the same one decides about the website: ours, then the first ID
         wanted = sorted(
             (listing for listing in listings if listing.is_wanted),
             key=lambda listing: (not listing.is_corrected, listing.id),
         )
-        known = self._restaurants.known_listings(source)
+        known = self._listings.known(source)
+        refuse_mass_deletion(
+            before={ours.restaurant_id for ours in known.values()},
+            after={known[listing.id].restaurant_id for listing in wanted if listing.id in known},
+        )
         listings_of: defaultdict[UUID, list[Listing]] = defaultdict(list)
         decided: set[UUID] = set()
         result = Imported()
@@ -51,10 +67,13 @@ class ImportPlaces:
                 decided.add(ours.restaurant_id)
                 if listing.website != ours.website:
                     result.new_website += self._change_website(ours.restaurant_id, listing)
-        self._restaurants.save_listings(source, listings_of)
-        result.removed = self._restaurants.remove_unlisted(
-            source, list(cities.values()), listed=[listing.id for listing in wanted]
-        )
+        self._listings.replace(source, listings_of)
+        listed = self._listings.restaurants()
+        for one in self._restaurants.summaries():
+            state = state_after_import(is_listed=one.id in listed)
+            if state is not one.state:
+                self._restaurants.save_state(one.id, state)
+                result.deleted += state is State.DELETED
         return result
 
     def _city(self, name: str) -> City:

@@ -3,7 +3,10 @@ from dataclasses import astuple
 import pytest
 
 from tests.fakes import FOOD, SITE
-from where_to_eat.application.import_places import CityNotSupported
+from where_to_eat.application.import_places import MAX_PLACES, CityNotSupported, TooManyPlaces
+from where_to_eat.domain.restaurant import TooManyDeleted
+
+CLOSED = ("Closed", 39.42, [], "restaurant", "Valencia", "permanently_closed")
 
 
 def rows(world):
@@ -17,12 +20,12 @@ def test_import(world):
         ("Known", 39.4001, ["https://facebook.com/k", "https://known.example/#menu"]),
         ("Yummy Ramen", 39.41, ["", "https://yummy.example/?id=1"]),
         ("Yummy  ramen", 39.41, ["https://other.example/"]),  # Overture has some places twice
-        ("Closed", 39.42, [], "restaurant", "Valencia", "permanently_closed"),
+        CLOSED,
     ]
     assert astuple(world.import_places(*places)) == (1, 2, 0, 1, 0)
     assert rows(world) == [
-        ("Known", "https://known.example/", "ready"),
-        ("Yummy Ramen", "https://yummy.example/?id=1", "new"),
+        ("Known", "https://known.example/", "active"),
+        ("Yummy Ramen", "https://yummy.example/?id=1", "active"),
     ]
     assert world.dishes(known) == ["Soup"]
     before = world.sql("SELECT * FROM restaurants ORDER BY id")
@@ -30,25 +33,87 @@ def test_import(world):
     assert world.sql("SELECT * FROM restaurants ORDER BY id") == before
 
     world.import_places(("Known, a new name", 39.4001, ["https://moved.example/"]))
-    assert rows(world)[0] == ("Known", "https://moved.example/", "ready")  # the same ID: the same restaurant
+    assert rows(world)[0] == ("Known", "https://moved.example/", "active")  # the same ID: the same restaurant
 
 
-def test_old_restaurants_get_their_kind(world):
-    """The database before the domain model did not know it, so nothing new was read."""
+def test_a_website_that_comes_later(world):
     world.web.pages = {"/": FOOD}
+    for _ in range(2):
+        world.import_places(("Cafe", 39.4))
+        assert world.read_menus() == ([], {})
     world.import_places(("Cafe", 39.4, [SITE]))
-    world.sql("UPDATE listings SET kinds = NULL")
-    assert world.read_menus() == ([], {})
-    assert world.import_places(("Cafe", 39.4, [SITE])).known == 1
     assert world.read_menus()[0] == ["Cafe: 5 dishes"]
 
 
-def test_places_that_are_gone_are_removed(world):
-    world.import_places(("Stays", 39.40), ("Gone", 39.41), ("Read", 39.42, [f"{SITE}/read"]))
+def test_places_that_are_gone_are_deleted(world):
+    def found():
+        answer = world.discover()
+        return [place["name"] for place in answer["places"] + answer["maybe"]]
+
+    stay = [("Soup Stays", 39.40), ("Other", 39.43)]
+    gone = [("Soup Gone", 39.41), ("Read", 39.42, [f"{SITE}/read"])]
+    world.web.pages = {"/read": "<p>Soup 5,50</p>"}
+    world.import_places(*stay, *gone)
     world.read_menus()
-    world.add("In Rome", city="Rome", at=(41.9, 12.5))
-    assert world.import_places(("Stays", 39.40)).removed == 1
-    assert [name for name, *_ in rows(world)] == ["In Rome", "Read", "Stays"]
+    world.add("In Rome", city="Rome", at=(41.9, 12.5), website=None)
+    assert found() == ["Read", "Soup Gone", "Soup Stays"]
+
+    assert world.import_places(*stay).deleted == 2
+    read = world.named("Read")
+    assert (world.checked(read), world.dishes(read)) == ("found", ["Soup"])
+    assert found() == ["Soup Stays"]
+    assert world.import_places(*stay).deleted == 0
+    world.clock.later(days=100)
+    assert world.read_menus() == ([], {})
+
+    assert astuple(world.import_places(*stay, *gone)) == (0, 2, 2, 0, 0)
+    assert found() == ["Read", "Soup Gone", "Soup Stays"]
+    asked = len(world.ai.menus)
+    assert world.read_menus() == (["Read: 1 dishes"], {"unchanged": 1})  # its last check is 100 days old
+    assert len(world.ai.menus) == asked
+
+
+def test_a_restaurant_with_another_id_is_not_deleted(world):
+    world.import_places(("Cafe", 39.4), ("Other", 39.5))
+    assert astuple(world.import_places(CLOSED, ("Other", 39.5), ("Cafe", 39.4))) == (0, 1, 1, 0, 0)
+    assert rows(world) == [("Cafe", None, "active"), ("Other", None, "active")]
+
+
+def test_deleted_while_it_was_read(world):
+    """The AI is paid, so its answer is kept for the day when the restaurant is listed again."""
+    world.import_places(("Stays", 39.40), ("Gone", 39.41, [SITE]))
+    read = world.ai.read_lines
+
+    def delete_then_read(parts):
+        assert world.import_places(("Stays", 39.40)).deleted == 1
+        return read(parts)
+
+    world.web.pages = {"/": FOOD}
+    world.ai.read_menu = delete_then_read
+    assert world.read_menus() == (["Gone: 5 dishes"], {"read": 1})
+    assert [name for name, _, state in rows(world) if state == "deleted"] == ["Gone"]
+
+
+def test_an_import_that_would_delete_most_restaurants_changes_nothing(world):
+    world.import_places(("A", 39.40), ("B", 39.41), ("C", 39.42))
+    tables = ("SELECT * FROM restaurants ORDER BY id", "SELECT * FROM listings ORDER BY source_id")
+    before = [world.sql(table) for table in tables]
+    for places in ([("A", 39.40), CLOSED, CLOSED, ("New", 39.45)], []):
+        with pytest.raises(TooManyDeleted):
+            world.import_places(*places)
+        assert [world.sql(table) for table in tables] == before
+
+
+def test_places_outside_the_city_are_left_out(world):
+    world.import_places(("Inside", 39.4), ("Outside", 40.1))
+    assert [name for name, *_ in rows(world)] == ["Inside"]
+
+
+def test_a_too_large_source_is_refused(world):
+    small_bar = ("Bar", 39.4, [], "alcoholic_beverage_venue")
+    with pytest.raises(TooManyPlaces, match="overture has more than 100000 places"):
+        world.import_places(*[small_bar] * (MAX_PLACES + 1))
+    assert rows(world) == []
 
 
 def test_several_sources(world):
@@ -56,9 +121,13 @@ def test_several_sources(world):
     world.import_places(first, both)
     assert astuple(world.import_places(second, both, source="other")) == (1, 1, 0, 0, 0)
     assert [name for name, *_ in rows(world)] == ["Both", "First", "Second"]
-    assert world.import_places(first).removed == 0  # "Both" is still in the other source
-    assert world.import_places(second, source="other").removed == 1
-    assert [name for name, *_ in rows(world)] == ["First", "Second"]
+    assert world.import_places(first).deleted == 0  # "Both" is still in the other source
+    assert world.import_places(second, source="other").deleted == 1
+    assert [(name, state) for name, _, state in rows(world)] == [
+        ("Both", "deleted"),
+        ("First", "active"),
+        ("Second", "active"),
+    ]
 
 
 def test_our_website_wins(world):
@@ -72,12 +141,12 @@ def test_our_website_wins(world):
     assert len(world.dishes(fuji)) == 5
     for _ in range(2):
         world.import_places(*places, corrections={"o2": None})
-        assert (world.get(fuji).website, world.state(fuji), world.dishes(fuji)) == (None, "new", [])
+        assert (world.get(fuji).website, world.checked(fuji), world.dishes(fuji)) == (None, None, [])
         assert world.read_menus() == ([], {})
     world.import_places(*places, corrections={"o2": f"{SITE}/right"})
     assert world.read_menus()[0] == ["Fuji: 2 dishes"]
     assert world.import_places(*places, corrections={"o2": f"{SITE}/right"}).new_website == 0
-    assert world.dishes(fuji) == ["Ramen", "Gyoza"] and world.state(world.named("Other")) == "ready"
+    assert world.dishes(fuji) == ["Ramen", "Gyoza"] and world.checked(world.named("Other")) == "found"
 
 
 def test_unknown_city(world):

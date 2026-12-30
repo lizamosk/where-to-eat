@@ -1,11 +1,15 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
+import psycopg
 import pytest
 from psycopg.errors import CheckViolation, NotNullViolation
 
+from tests.domain.test_menu import menu_of
+from tests.fakes import until
 from where_to_eat.adapters.postgres.restaurants import DuplicateRestaurant, StaleRestaurant
 from where_to_eat.domain.names import letters
-from where_to_eat.domain.restaurant import Blocked, CheckFailed, NoMenu, Problem, Unreachable, WebsiteGone
+from where_to_eat.domain.restaurant import Reason
 
 DISH = "INSERT INTO dishes (menu_id, name, name_original, {}) SELECT id, 'a', 'a', {} FROM menus"
 
@@ -67,28 +71,65 @@ def test_name_key_is_the_same_in_python(world):
         assert world.sql("SELECT name_key FROM restaurants WHERE id = %s", key) == [{"name_key": letters(name)}]
 
 
-def test_every_status_comes_back(world):
+def test_every_check_comes_back(world):
     cafe = world.add()
-    restaurant = world.get(cafe)
-    assert restaurant.revision == 1
     seen = []
-    for problems in (set(), {Problem.BLOCKED}, {Problem.DOWN}, {Problem.NO_DOMAIN}, {Problem.NO_DOMAIN}):
+
+    def save(restaurant):
+        saved = world.app.restaurants.save(restaurant)
+        assert world.get(cafe) == saved == replace(restaurant, version=restaurant.version + 1)
+        seen.append(world.checked(cafe))
+        return saved
+
+    def start():
         world.clock.later(days=1)
-        restaurant = world.app.restaurants.save(restaurant.finish_check(world.clock(), [], ["p"], problems))
-        assert world.get(cafe) == restaurant
-        seen.append(type(restaurant.status))
-    assert seen == [NoMenu, Blocked, Unreachable, Unreachable, WebsiteGone]
-    failed = world.app.restaurants.save(restaurant.fail_check(world.clock(), ["q"]))
-    assert failed == world.get(cafe) and isinstance(failed.status, CheckFailed)
+        return save(world.get(cafe).start_check(world.clock()))
+
+    for problems in ({}, {Reason.BLOCKED: "403"}, {Reason.UNREACHABLE: "500"}, {Reason.NO_DOMAIN: "a.example"}):
+        save(start().finish_check([], ["p"], problems))
+    save(start().finish_check([menu_of("Soup")], [], {}))
+    failed = save(start().fail_check(["q"], "AiError"))
+    save(failed.change_website("https://b.example/"))
+    results = ["no_menu", "blocked", "unreachable", "no_domain", "found", "error"]
+    assert seen == [check for result in results for check in ("running", result)] + [None]
 
 
 def test_late_save_is_refused(world):
     cafe = world.add()
-    mine, theirs = world.get(cafe), world.get(cafe)
-    world.app.restaurants.save(replace(theirs, name="Theirs"))
+    mine = world.get(cafe)
+    theirs = world.app.restaurants.save(mine.start_check(world.clock()))
     with pytest.raises(StaleRestaurant):
-        world.app.restaurants.save(replace(mine, name="Mine"))
-    assert world.get(cafe).name == "Theirs"
+        world.app.restaurants.save(mine.change_website("https://b.example/"))
+    assert world.get(cafe) == theirs
+
+
+def test_two_saves_at_the_same_moment(world):
+    cafe = world.add()
+    with ThreadPoolExecutor(1) as pool, psycopg.connect(world.database) as other:
+        other.execute("UPDATE restaurants SET version = version + 1 WHERE id = %s", [cafe])
+        ours = pool.submit(world.app.restaurants.save, world.get(cafe).start_check(world.clock()))
+        until(lambda: world.waiting() == 1)
+        other.commit()
+        with pytest.raises(StaleRestaurant):
+            ours.result()
+
+
+def test_a_check_that_ends_while_the_restaurant_is_loaded(world):
+    cafe = world.add()
+    with ThreadPoolExecutor(1) as pool, psycopg.connect(world.database) as other:
+        other.execute("LOCK TABLE pages_without_menu")
+        loading = pool.submit(world.get, cafe)
+        until(lambda: world.waiting() == 1)
+        other.execute("UPDATE restaurants SET version = version + 1 WHERE id = %s", [cafe])
+        other.execute(
+            "INSERT INTO menu_checks (restaurant_id, state, started_at, attributes) "
+            "VALUES (%s, 'found', now(), '{\"finder_version\": 1}')",
+            [cafe],
+        )
+        other.commit()
+        loaded = loading.result()
+    with pytest.raises(StaleRestaurant):
+        world.app.restaurants.save(loaded.change_website("https://b.example/"))
 
 
 def test_refused_save_changes_nothing(world):

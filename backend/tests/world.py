@@ -1,6 +1,4 @@
-import json
-import sqlite3
-from contextlib import closing
+import threading
 from pathlib import Path
 from uuid import uuid7
 
@@ -8,8 +6,8 @@ import psycopg
 from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
-from tests.fakes import FakeAi, FakeClock, FakeWeb
-from where_to_eat.adapters.overture import SOURCE, read_places
+from tests.fakes import FakeAi, FakeClock, FakeOverture, FakeWeb, StopWhenIdle
+from where_to_eat.adapters.overture import read_places
 from where_to_eat.domain.dish import Dish
 from where_to_eat.domain.geography import Address, Coordinates
 from where_to_eat.domain.menu import READER_VERSION, Menu
@@ -25,6 +23,7 @@ class World:
     def __init__(self, database, folder):
         self.database, self.folder = database, folder
         self.web, self.ai, self.clock = FakeWeb(), FakeAi(), FakeClock()
+        self.overture = FakeOverture()
         self.app = self.pod()
         self.api = TestClient(create_api(self.app))
 
@@ -32,15 +31,23 @@ class World:
         """One more application on the same database and the same outside world."""
         settings = Settings.read({"DATABASE_URL": self.database, "AI_API_KEY": "x", "MAX_WORKERS": "1"})
         return Application(
-            settings, websites=self.web, resolve=lambda host: ["93.184.216.34"], ai=self.ai, clock=self.clock
+            settings,
+            websites=self.web,
+            resolve=lambda host: ["93.184.216.34"],
+            ai=self.ai,
+            overture=self.overture,
+            clock=self.clock,
         )
 
     def close(self):
         self.api.close()
         self.app.close()
 
+    def ask(self, dish="soup", city="Valencia"):
+        return self.api.post("/discover", json={"dish": dish, "city": city})
+
     def discover(self, dish="soup", city="Valencia"):
-        response = self.api.post("/discover", json={"dish": dish, "city": city})
+        response = self.ask(dish, city)
         assert response.status_code == 200, response.text
         return response.json()
 
@@ -74,14 +81,20 @@ class World:
         key = self.add(name, **more)
         dishes = tuple(Dish(dish, dish) if isinstance(dish, str) else dish for dish in dishes)
         menu = Menu(uuid7(), url, f"saved {key}", dishes, version)
-        self.app.restaurants.save(self.get(key).finish_check(self.clock(), [menu], [], set()))
+        self.app.restaurants.save(self.get(key).start_check(self.clock()).finish_check([menu], [], {}))
         return key
 
     def get(self, key):
         return self.app.restaurants.get(key)
 
-    def state(self, key):
-        return self.sql("SELECT state FROM restaurants WHERE id = %s", key)[0]["state"]
+    def checked(self, key):
+        """How the last check is going or has ended. Of a failed one, the reason. None: never checked."""
+        rows = self.sql("SELECT coalesce(reason, state) AS result FROM menu_checks WHERE restaurant_id = %s", key)
+        return rows[0]["result"] if rows else None
+
+    def waiting(self):
+        """How many wait for a lock in the database."""
+        return self.sql("SELECT count(*) AS n FROM pg_locks WHERE NOT granted")[0]["n"]
 
     def dishes(self, key):
         return [dish.name for menu in self.get(key).menus for dish in menu.dishes]
@@ -90,39 +103,26 @@ class World:
         return [menu.url.removeprefix("https://a.example") for menu in self.get(key).menus]
 
     def check(self, key):
-        return self.app.check_menus(key).outcome.name
+        return self.app.check_restaurant(key, self.get(key).version).outcome.name
 
-    def read_menus(self, city="Valencia", limit=None):
-        """The printed lines, and the totals."""
+    def read_menus(self, limit=None):
+        """The logged lines, and the totals."""
         lines = []
-        totals = self.app.read_menus(lines.append, city and self.city(city), limit)
-        return lines, dict(totals)
+        totals = self.app.read_menus(self.app.read_menus.due()[:limit], lines.append, threading.Event())
+        return lines, dict(totals.by_result)
 
-    def import_places(self, *rows, corrections=None, source=SOURCE):
-        """(name, lat) and more: websites, kind, town, status. The ID is "o1", "o2"..."""
-        file, ours = self.folder / "overture.db", self.folder / "ours.csv"
-        file.unlink(missing_ok=True)
-        with closing(sqlite3.connect(file)) as conn, conn:
-            conn.execute("CREATE TABLE places (id, name, city, address, lat, lng, websites, status, hierarchy)")
-            for number, (name, lat, *rest) in enumerate(rows, 1):
-                more = dict(zip(("websites", "kind", "town", "status"), rest, strict=False))
-                address = {"street": "Overture street", "postcode": "46001", "country": "ES"}
-                values = (
-                    f"o{number}",
-                    name,
-                    "Valencia",
-                    json.dumps(address | {"city": more.get("town", "Valencia")}),
-                    lat,
-                    -0.3,
-                    json.dumps(more.get("websites", [])),
-                    more.get("status"),
-                    json.dumps(["food_and_drink", more.get("kind", "restaurant")]),
-                )
-                conn.execute("INSERT INTO places VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", values)
+    def work(self):
+        """Until nothing is due."""
+        self.app.work(StopWhenIdle())
+
+    def import_places(self, *places, corrections=None, source="overture"):
+        """See FakeOverture."""
+        self.overture.places = places
+        ours = self.folder / "ours.csv"
         ours.write_text(
             "overture_id,website,note\n" + "".join(f"{k},{v or ''},\n" for k, v in (corrections or {}).items())
         )
-        return self.app.import_places(source, read_places(file, ours))
+        return self.app.import_places(source, read_places(self.overture, ours))
 
     def named(self, name):
         [row] = self.sql("SELECT id FROM restaurants WHERE name = %s", name)

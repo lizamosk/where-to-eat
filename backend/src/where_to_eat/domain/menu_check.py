@@ -1,20 +1,18 @@
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 from enum import Enum, auto
 from uuid import UUID
 
 from where_to_eat.domain.branches import Branch
 from where_to_eat.domain.menu import Menu, has_few_dishes, is_in_foreign_money, without_repeats
 from where_to_eat.domain.page import Candidate, is_not_a_menu_link, without_repeated_files
-from where_to_eat.domain.restaurant import Problem, Restaurant
+from where_to_eat.domain.restaurant import Reason, Restaurant
 
 
 class Outcome(Enum):
     READ = auto()
     UNCHANGED = auto()
     NOTHING_READ = auto()  # old menus stay
-    LATE = auto()  # changed during the check, so nothing is saved
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,7 +28,8 @@ class NotAMenu:
 
 @dataclass(frozen=True, slots=True)
 class PageUnreadable:
-    problem: Problem | None  # None: nothing is wrong with the whole website
+    reason: Reason
+    error: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +57,7 @@ class MenuCheck:
     pages_without_menu: frozenset[str]
     found: tuple[Menu, ...] = ()
     group: PageGroup = PageGroup()
-    problems: frozenset[Problem] = frozenset()
+    problems: Mapping[Reason, str] = field(default_factory=dict)
     failure: ReaderFailed | None = None
     tried_urls: frozenset[str] = frozenset()
     seen_hashes: frozenset[str] = frozenset()
@@ -94,8 +93,8 @@ class MenuCheck:
                 return MenuFound(replace(menu, url=url))
         return None
 
-    def with_problem(self, problem: Problem | None) -> MenuCheck:
-        return replace(self, problems=self.problems | {problem}) if problem else self
+    def with_problem(self, reason: Reason, error: str) -> MenuCheck:
+        return replace(self, problems={reason: error, **self.problems})
 
     def with_pages(self, urls: Iterable[str], opened: Sequence[Candidate]) -> tuple[MenuCheck, dict[str, Candidate]]:
         """And the new pages by hash. The same text at another address is nothing new, and not paid again."""
@@ -110,8 +109,10 @@ class MenuCheck:
             seen_hashes=self.seen_hashes.union(new),
             group=replace(self.group, links=(*self.group.links, *links)),
         )
-        is_incomplete = any(page.is_incomplete for page in new.values())
-        return check.with_problem(Problem.DOWN if is_incomplete else None), new
+        for page in new.values():
+            if page.is_incomplete:
+                check = check.with_problem(Reason.UNREACHABLE, f"{page.url}: a file does not open")
+        return check, new
 
     def answer(self, menu: Menu, restaurant_name: str | None) -> Answer:
         if is_in_foreign_money(menu.dishes, self.restaurant.city.country):
@@ -135,8 +136,8 @@ class MenuCheck:
                 )
             case NotAMenu(page_hash):
                 return replace(self, pages_without_menu=self.pages_without_menu | {page_hash})
-            case PageUnreadable(problem):
-                check = self.with_problem(problem)
+            case PageUnreadable(reason, error):
+                check = self.with_problem(reason, error)
             case ReaderFailed():
                 check = replace(self, failure=answer)
         old = [menu for menu in self.restaurant.menus if menu.url == url]  # better than nothing
@@ -160,8 +161,8 @@ class MenuCheck:
         old = {menu.id for menu in self.restaurant.menus}
         return Outcome.UNCHANGED if all(menu.id in old for menu in self.found) else Outcome.READ
 
-    def finish(self, started_at: datetime) -> Restaurant:
-        return self.restaurant.finish_check(started_at, self.found, self.pages_without_menu, self.problems)
+    def finish(self) -> Restaurant:
+        return self.restaurant.finish_check(self.found, self.pages_without_menu, self.problems)
 
     def better_named(self, restaurant: Restaurant) -> Restaurant:
         return restaurant.with_name_from(

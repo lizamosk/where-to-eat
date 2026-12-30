@@ -9,6 +9,9 @@ the task. If it disagrees with this file, this file wins.
 
 - New code looks like the code next to it. Before you add a file, read one of the same kind and its tests, and follow them.
 - One implementation per rule. Look for a maintained library before writing something big yourself.
+- Discuss a new mechanism with a person before you write it: a lock, an isolation level, a cache, a queue, a library, SQL
+  that is harder to read than the queries next to it. It is not forbidden. Say what problem it solves and what the simplest
+  solution is, and agree on one.
 - Remove what your change leaves unused. History belongs in the commit message, not in comments.
 - Code explains itself: a better name or a smaller function comes before a comment. Write a comment or docstring only for
   what the code can't say: a reason, a unit, a fact about the outside world, an example of a tricky rule. Never repeat the
@@ -54,10 +57,22 @@ features.
 
 - Keep SQL plain and light: types, keys, `NOT NULL`, simple ranges. Business rules live in the core, so changing one needs no
   migration.
+- A column is for a fact with a meaning for the business. Technical details, which nobody is shown and no search uses, go to
+  the JSON column `attributes`.
 - Money is whole cents everywhere, also in the API. Only the website formats it.
+- A comment in a migration is about its schema only, never about who reads the data or how.
 - Never edit a merged migration. Fix data with a job that uses the application's code, not with SQL by hand.
 - The application runs as several copies at once. Being correct must never depend on the memory of one process: coordinate
   through the database.
+
+## Production
+
+The website is live, and a deploy must not break it.
+
+- A change works with the version that runs now: during a deploy both use the same database, and a rollback brings the old one
+  back. This is about tables, the API, commands and settings.
+- Remove or rename in two releases: first stop using it, then remove it.
+- If a change can't be compatible, say so before you write it, and write in the pull request what must be deployed together.
 
 ## Tests
 
@@ -76,7 +91,8 @@ Look for what the checks can't see:
 
 ## Before you finish
 
-1. Review your diff with the list above, in a fresh context if your tool can: a new agent sees what the author can't. If
+1. Review your diff with the list above, in a fresh context if your tool can: a new agent sees what the author can't. Delete
+   every comment and docstring you added, unless the code is unclear without it. If
    your tool has a command to simplify code, such as `/simplify`, run it.
 2. Run the checks in `.github/workflows/ci.yml` for the part you changed.
 3. Update `ARCHITECTURE.md` if it is no longer true.

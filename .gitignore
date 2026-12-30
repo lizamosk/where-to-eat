@@ -12,9 +12,6 @@ __pycache__/
 .coverage
 
 # Data
-*.db
-*.db-wal
-*.db-shm
 *.dump
 *.log
 

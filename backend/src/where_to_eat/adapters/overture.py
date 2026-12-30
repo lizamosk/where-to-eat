@@ -1,49 +1,81 @@
 import csv
-import sqlite3
-from contextlib import closing
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
+from typing import Any
 
-from pydantic import BaseModel, Json
+import httpx2
+lazy import shapely
+lazy from overturemaps import core
 
 from where_to_eat.domain.geography import Address, Coordinates
 from where_to_eat.domain.listing import Listing, own_site
 
-SOURCE = "overture"
 CORRECTIONS = Path(__file__).with_name("overture_corrections.csv")  # empty: Overture's is wrong, ours is not known
+MIN_CONFIDENCE = 0.95
+# Any level of the hierarchy. No grocery shops and markets: they have no dishes.
+FOOD = {"food_and_drink", "food_delivery_service", "caterer", "patisserie_cake_shop"}
+# shortcut: one city, add a box and border ID for each new one
+CITY = "Valencia"
+BOX = (-0.44, 39.27, -0.26, 39.57)  # west, south, east, north
+BORDER = "7b35ce25-d828-4202-b2d8-5c1f3b19e071"  # Overture division ID: the box also has other towns
+
+type Record = dict[str, Any]
+type ReadOverture = Callable[[str], Iterable[Record]]
 
 
-class PlaceRow(BaseModel):
-    id: str
-    name: str
-    city: str
-    address: Json[Address] | None
-    lat: float
-    lng: float
-    websites: Json[list[str]]
-    hierarchy: Json[list[str]]
+class OvertureFailed(Exception):
+    pass
 
 
-def read_places(file: Path, corrections: Path = CORRECTIONS) -> list[Listing]:
-    """Those that are not closed."""
+def read_newest(kind: str) -> Iterator[Record]:
+    """What the newest monthly release has in our box."""
+    # The library asks only once per process which release is the newest
+    release = httpx2.get(core.STAC_CATALOG_URL).raise_for_status().json()["latest"]
+    reader = core.record_batch_reader(kind, BOX, release=release)
+    if reader is None:
+        raise OvertureFailed(f"Overture did not answer for {kind}")
+    for batch in reader:
+        yield from batch.to_pylist()
+
+
+def read_places(read: ReadOverture, corrections: Path = CORRECTIONS) -> Iterator[Listing]:
     with corrections.open(encoding="utf-8", newline="") as lines:
-        ours = {line["overture_id"]: line["website"] or None for line in csv.DictReader(lines)}
-    with closing(sqlite3.connect(f"{file.resolve().as_uri()}?mode=ro", uri=True)) as conn:
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT id, name, city, address, lat, lng, websites, hierarchy FROM places "
-            "WHERE coalesce(status, '') NOT LIKE '%closed%'"
-        ).fetchall()
-    return [_place(PlaceRow.model_validate(dict(row)), ours) for row in rows]
+        websites = {line["overture_id"]: line["website"] or None for line in csv.DictReader(lines)}
+    border = _city_border(read)
+    for place in read("place"):
+        if is_open_food_place(place) and border.contains(point := shapely.from_wkb(place["geometry"])):
+            yield _listing(place, Coordinates(point.y, point.x), websites)
 
 
-def _place(row: PlaceRow, ours: dict[str, str | None]) -> Listing:
+def is_open_food_place(place: Record) -> bool:
+    hierarchy = (place["taxonomy"] or {}).get("hierarchy") or []
+    return (
+        bool(FOOD.intersection(hierarchy))
+        and (place["confidence"] or 0) > MIN_CONFIDENCE
+        and "closed" not in (place["operating_status"] or "")
+        and bool((place["names"] or {}).get("primary"))
+    )
+
+
+def _city_border(read: ReadOverture) -> Any:
+    for area in read("division_area"):
+        if area["division_id"] == BORDER and area["class"] == "land":
+            border = shapely.from_wkb(area["geometry"])
+            shapely.prepare(border)
+            return border
+    raise OvertureFailed(f"No border for {CITY}: the division ID can change between releases")
+
+
+def _listing(place: Record, location: Coordinates, corrections: dict[str, str | None]) -> Listing:
+    key = place["id"]
+    address = (place["addresses"] or [None])[0]
     return Listing(
-        id=row.id,
-        name=row.name,
-        city=row.city,
-        location=Coordinates(row.lat, row.lng),
-        kinds=tuple(row.hierarchy),
-        address=row.address,
-        website=ours[row.id] if row.id in ours else own_site(row.websites),
-        is_corrected=row.id in ours,
+        id=key,
+        name=place["names"]["primary"],
+        city=CITY,
+        location=location,
+        kinds=tuple(place["taxonomy"]["hierarchy"]),
+        address=address and Address(address["freeform"], address["postcode"], address["locality"], address["country"]),
+        website=corrections[key] if key in corrections else own_site(place["websites"] or []),
+        is_corrected=key in corrections,
     )

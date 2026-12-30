@@ -97,7 +97,7 @@ class DishIndex:
         with self._pool.connection() as conn:
             rows = conn.execute(
                 SQL(
-                    "SELECT name, lat, lng, address FROM restaurants r WHERE city_id = {city} AND {named} "
+                    "SELECT name, lat, lng, address FROM restaurants r WHERE city_id = {city} AND state <> 'deleted' AND {named} "
                     "AND NOT EXISTS (SELECT 1 FROM menus m WHERE m.restaurant_id = r.id) ORDER BY name, id LIMIT {limit}"
                 ).format(city=city.id, named=named, limit=limit)
             )
@@ -114,7 +114,7 @@ class DishIndex:
                         "{real} AS is_real, {exact} AS is_exact, "
                         "{alternative} AS is_alternative, {near} AS is_near "
                         "FROM restaurants r JOIN menus m ON m.restaurant_id = r.id JOIN dishes d ON d.menu_id = m.id "
-                        "WHERE r.city_id = {city} AND {wanted} ORDER BY r.id, d.id"
+                        "WHERE r.city_id = {city} AND r.state <> 'deleted' AND {wanted} ORDER BY r.id, d.id"
                     ).format(
                         columns=DISH_COLUMNS,
                         real=rules.real,
@@ -150,8 +150,9 @@ class _Rules:
 
     def __init__(self, query: DishQuery) -> None:
         main = [_has(field, group) for group in query.main_groups for field in (self.ANYWHERE, self.IN_NAME)]
-        self.real = _every([*(_has(self.ANYWHERE, group) for group in query.groups), *main])
-        self.exact = _every(_has(self.IN_NAME, group[:1]) for group in query.groups)
+        required = (*query.groups, *query.cooking)
+        self.real = _every([*(_has(self.ANYWHERE, group) for group in required), *main])
+        self.exact = _every(_has(self.IN_NAME, group[:1]) for group in required)
         phrases = [phrase.replace("-", " ").split() for phrase in query.similar]
         self.alternative = _any(self._is_dish(words) for words in phrases if words)
         self.near = _has(self.ANYWHERE, query.wider) if query.wider else SQL("FALSE")

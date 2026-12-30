@@ -1,3 +1,4 @@
+import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -8,19 +9,21 @@ from uuid import UUID
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import AfterValidator, BaseModel, StringConstraints
 
 from where_to_eat.adapters.ai import AiError, AiLimitReached
 from where_to_eat.adapters.postgres.database import migrate
 from where_to_eat.application.discover import Discovery, UnknownCity
 from where_to_eat.domain.dish import Allergen, Diet
 from where_to_eat.domain.geography import Coordinates
+from where_to_eat.domain.reading import clean
 from where_to_eat.domain.search import FoundDish, NotADish, Place, PlaceWithDishes
 from where_to_eat.entrypoints.application import Application
+from where_to_eat.entrypoints.logs import start_logs
 from where_to_eat.entrypoints.settings import Settings
 
 MatchName = Literal["exact", "similar", "alternative", "near", "partial"]  # in the order of Match
-type Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+type Name = Annotated[str, AfterValidator(clean), StringConstraints(min_length=1, max_length=100)]
 
 
 class SearchRequest(BaseModel):
@@ -114,7 +117,7 @@ def create_api(application: Application) -> FastAPI:
         application.close()
 
     api = FastAPI(title="Where to Eat", lifespan=lifespan)
-    discover = application.discover  # now, so missing settings stop the start
+    discover = application.discover
 
     @api.get("/health")
     def health() -> dict[str, str]:
@@ -153,6 +156,10 @@ def create_api(application: Application) -> FastAPI:
 
 
 def serve() -> FastAPI:
+    start_logs()
+    for server in (logging.getLogger("uvicorn"), logging.getLogger("uvicorn.access")):
+        server.handlers.clear()
+        server.propagate = True
     settings = Settings.read(os.environ)  # noqa: TID251
     migrate(settings.database_url)
     return create_api(Application(settings))

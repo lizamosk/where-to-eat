@@ -29,7 +29,8 @@ LANGUAGE = re.compile(
     r"|french|frances|german|aleman|italian|italiano)(?![a-z])",
     re.I,
 )
-PRICE = re.compile(r"\d+[.,]\d{1,2}\b|\d+\s*€|[€$£]\s*\d+")
+# Only from the first digit of a number: from every digit, a very long one takes hours
+PRICE = re.compile(r"(?<!\d)\d+(?:[.,]\d{1,2}\b|\s*€)|[€$£]\s*\d+")
 
 
 @dataclass(frozen=True, slots=True)

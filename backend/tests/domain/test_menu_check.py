@@ -8,7 +8,7 @@ from where_to_eat.domain.branches import Branch
 from where_to_eat.domain.dish import Money
 from where_to_eat.domain.menu_check import MenuCheck, MenuFound, NotAMenu, Outcome, PageUnreadable, ReaderFailed
 from where_to_eat.domain.page import Candidate
-from where_to_eat.domain.restaurant import Problem, Ready
+from where_to_eat.domain.restaurant import Reason, Running
 
 URL, MORE = "https://a.example/carta", "https://a.example/postres"
 TINY, WHOLE = menu_of("Tarta"), menu_of(*BIG)
@@ -40,13 +40,13 @@ def test_same_text_at_two_addresses_is_asked_once():
 
 def test_old_dishes_stay_for_an_unreadable_page_but_are_not_a_reading():
     old = replace(WHOLE, url=URL)
-    check = MenuCheck.start(replace(NEW, menus=(old,), status=Ready(NOW)), START.branch)
-    learned = check.learn([URL], {URL: PageUnreadable(Problem.DOWN)})
+    check = MenuCheck.start(replace(NEW, menus=(old,), last_check=Running(NOW)), START.branch)
+    learned = check.learn([URL], {URL: PageUnreadable(Reason.UNREACHABLE, "500")})
     assert learned.group.menus == (old,)
     unread = learned.finish_group()
-    assert unread.found == () and unread.problems == {Problem.DOWN}
-    assert unread.outcome is Outcome.NOTHING_READ and unread.finish(NOW).menus == (old,)
-    both = after_group(check, [URL, MORE], {URL: PageUnreadable(None), MORE: MenuFound(TINY)})
+    assert unread.found == () and unread.problems == {Reason.UNREACHABLE: "500"}
+    assert unread.outcome is Outcome.NOTHING_READ and unread.finish().menus == (old,)
+    both = after_group(check, [URL, MORE], {URL: PageUnreadable(Reason.NO_MENU, "404"), MORE: MenuFound(TINY)})
     assert both.found == (old, TINY)
 
 
@@ -66,6 +66,6 @@ def test_menu_in_foreign_money_is_not_a_menu():
 
 def test_methods_return_a_new_check():
     after_group(START, [URL, MORE], {URL: MenuFound(TINY, "Cafe Sol"), MORE: NotAMenu("page")})
-    START.with_problem(Problem.DOWN)
+    START.with_problem(Reason.UNREACHABLE, "500")
     START.with_pages([URL], [Candidate(URL, "Menu")])
     assert MenuCheck.start(NEW, START.branch) == START
