@@ -15,8 +15,8 @@ from where_to_eat.domain.search import (
 )
 
 
-def understood(typed, groups=(), diets=(), similar=()):
-    return DishQuery.understood(typed, groups, "", (), diets, similar)
+def understood(typed, groups=(), diets=(), similar=(), cooking=()):
+    return DishQuery.understood(typed, groups, "", diets, cooking, similar)
 
 
 @pytest.mark.parametrize(
@@ -43,6 +43,12 @@ def test_diet_in_the_wrong_list():
     groups = [("vegetarian", "vegan"), ("burger", "veggie burger"), ()]
     query = understood("vegetarian burger", groups)
     assert (query.groups, query.diets) == ((groups[1],), (groups[0],))
+
+
+def test_cooking_in_the_wrong_list():
+    rice, fried = ("rice",), ("fried", "deep-fried")
+    query = understood("fried rice", [("fried",), rice], cooking=[fried, ()])
+    assert (query.groups, query.cooking) == ((rice,), (fried,))
 
 
 def test_not_a_dish():
@@ -80,3 +86,7 @@ def test_words_in_a_restaurants_name():
     assert DishQuery((acai, bowl), main="bowl").restaurant_name_groups == (acai,)
     assert DishQuery((bowl,), main="bowl").restaurant_name_groups == (bowl,)
     assert DishQuery((acai, bowl), main="bowl", diets=(vegan,)).restaurant_name_groups == (acai, vegan)
+    fried, rice = ("fried",), ("rice",)
+    assert DishQuery((rice,), main="rice", cooking=(fried,)).restaurant_name_groups == (rice,)
+    assert DishQuery((), diets=(vegan,), cooking=(fried,)).restaurant_name_groups == (vegan,)
+    assert DishQuery((), cooking=(fried,)).restaurant_name_groups == (fried,)

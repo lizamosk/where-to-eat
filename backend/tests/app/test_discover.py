@@ -197,6 +197,27 @@ def test_diets(world):
     assert names(("gluten free",), groups=()) == {"Cheese burger", "Gluten-free bread"}
 
 
+def test_cooking(world):
+    world.ai.search = {"groups": [["chicken"]], "main": "chicken", "cooking": [["fried", "crispy"]]}
+    world.add_with_menu("Cafe A", *(Dish(name, "x") for name in ("Fried chicken", "Crispy chicken", "Roast chicken")))
+    world.add_with_menu("Cafe B", Dish("Chicken bites", "x", ("fried onion",)), at=(39.5, 0))
+
+    def dishes():
+        places = world.discover("fried chicken")["places"]
+        return {dish["name"]: dish["match"] for place in places for dish in place["dishes"]}
+
+    assert dishes() == {"Fried chicken": "exact", "Crispy chicken": "similar", "Chicken bites": "similar"}
+    world.sql("DELETE FROM dishes WHERE name <> 'Roast chicken'")
+    assert dishes() == {"Roast chicken": "partial"}
+
+
+def test_cooking_is_not_a_restaurants_name(world):
+    world.ai.search = {"groups": [["rice"]], "main": "rice", "cooking": [["fried"]]}
+    world.add("Fried Fish House")
+    world.add("Rice Corner", at=(39.5, 0))
+    assert [place["name"] for place in world.discover("fried rice")["maybe"]] == ["Rice Corner"]
+
+
 def test_only_this_city(world):
     world.add_with_menu("In Rome", "Soup", city="Rome", at=(41.9, 12.5))
     assert matches(world, words(["soup"])) == []
