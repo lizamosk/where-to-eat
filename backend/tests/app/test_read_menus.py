@@ -3,7 +3,6 @@ import pytest
 
 from tests.fakes import FOOD, NO_DOMAIN, SITE
 from where_to_eat.adapters.postgres.restaurants import StaleRestaurant
-from where_to_eat.domain.restaurant import start_check
 
 NOTHING = ([], {})
 
@@ -141,11 +140,10 @@ def test_check_that_died(world):
     """Its pod is gone, so nobody saves how it ended: after 6 hours another one checks the restaurant."""
     world.web.pages = {"/": FOOD}
     cafe = world.add()
-    world.app.restaurants.save_check(cafe, None, start_check(None, world.clock()))
-    slow = world.get(cafe)
+    slow = world.app.restaurants.save(world.get(cafe).start_check(world.clock()))
     assert world.read_menus() == NOTHING
     world.clock.later(hours=6)
     assert world.read_menus()[0] == ["Cafe A: 5 dishes"]
     with pytest.raises(StaleRestaurant):  # it was only slow
-        world.app.restaurants.save(slow.fail_check([], ""), slow.last_check)
+        world.app.restaurants.save(slow.fail_check([], ""))
     assert world.checked(cafe) == "found"

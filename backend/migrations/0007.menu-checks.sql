@@ -30,5 +30,7 @@ WHERE state IN ('ready', 'failed')
     -- 'no_menu' without a page that was read has another, unknown reason
     AND (state_reason IS DISTINCT FROM 'no_menu' OR EXISTS (SELECT 1 FROM pages_without_menu WHERE restaurant_id = r.id));
 
-ALTER TABLE restaurants ALTER COLUMN state SET DEFAULT 'active';
+ALTER TABLE restaurants
+    ALTER COLUMN state SET DEFAULT 'active',
+    ADD COLUMN version integer NOT NULL DEFAULT 1;  -- of two savers of the same version, the second one is refused
 UPDATE restaurants SET state = 'active' WHERE state <> 'deleted';

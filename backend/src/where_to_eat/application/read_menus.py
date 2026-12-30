@@ -61,7 +61,7 @@ class ReadMenus:
             if limit_used.is_set() or stop.is_set():
                 return NOT_READ
             try:
-                result, line = _describe(self._check(summary.id, summary.last_check))
+                result, line = _describe(self._check(summary.id, summary.version))
             except StaleRestaurant:
                 result, line = NOT_READ, "another check or an import was faster"
             except Exception as error:  # whatever it is, the other restaurants go on

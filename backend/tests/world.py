@@ -1,5 +1,4 @@
 import threading
-from dataclasses import replace
 from pathlib import Path
 from uuid import uuid7
 
@@ -12,7 +11,7 @@ from where_to_eat.adapters.overture import read_places
 from where_to_eat.domain.dish import Dish
 from where_to_eat.domain.geography import Address, Coordinates
 from where_to_eat.domain.menu import READER_VERSION, Menu
-from where_to_eat.domain.restaurant import Restaurant, start_check
+from where_to_eat.domain.restaurant import Restaurant
 from where_to_eat.entrypoints.application import Application
 from where_to_eat.entrypoints.http import create_api
 from where_to_eat.entrypoints.settings import Settings
@@ -82,8 +81,7 @@ class World:
         key = self.add(name, **more)
         dishes = tuple(Dish(dish, dish) if isinstance(dish, str) else dish for dish in dishes)
         menu = Menu(uuid7(), url, f"saved {key}", dishes, version)
-        running = replace(self.get(key), last_check=start_check(None, self.clock()))
-        self.app.restaurants.save(running.finish_check([menu], [], {}), None)
+        self.app.restaurants.save(self.get(key).start_check(self.clock()).finish_check([menu], [], {}))
         return key
 
     def get(self, key):
@@ -101,7 +99,7 @@ class World:
         return [menu.url.removeprefix("https://a.example") for menu in self.get(key).menus]
 
     def check(self, key):
-        return self.app.check_menus(key, self.get(key).last_check).outcome.name
+        return self.app.check_menus(key, self.get(key).version).outcome.name
 
     def read_menus(self, limit=None):
         """The logged lines, and the totals."""

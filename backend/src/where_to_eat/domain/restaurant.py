@@ -79,10 +79,6 @@ def state_after_import(*, is_listed: bool) -> State:
     return State.ACTIVE if is_listed else State.DELETED
 
 
-def start_check(before: Check | None, now: datetime) -> Running:
-    return Running(now, before.times_down if isinstance(before, Running | Failed) else 0)
-
-
 def refuse_mass_deletion(before: Set[UUID], after: Set[UUID]) -> None:
     if len(gone := before - after) > len(before) / 2:
         raise TooManyDeleted(f"{len(gone)} of {len(before)} restaurants are gone: the source must be incomplete")
@@ -99,6 +95,7 @@ class Restaurant:
     last_check: Check | None = None  # of its present website
     menus: tuple[Menu, ...] = ()
     pages_without_menu: frozenset[str] = frozenset()  # their hashes: the AI is not paid again for them
+    version: int = 1  # a save is refused if somebody else has saved this version before
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -120,6 +117,10 @@ class Restaurant:
         except ValueError:
             return None
         return host.removeprefix("www.") if host else None
+
+    def start_check(self, now: datetime) -> Restaurant:
+        before = self.last_check
+        return replace(self, last_check=Running(now, before.times_down if isinstance(before, Running | Failed) else 0))
 
     @property
     def _running(self) -> Running:
@@ -172,6 +173,7 @@ class Summary:
     website: str | None
     state: State
     last_check: Check | None
+    version: int
     dish_count: int
     has_old_reading: bool
 

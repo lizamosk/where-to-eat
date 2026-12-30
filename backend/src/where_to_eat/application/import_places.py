@@ -100,7 +100,7 @@ class ImportPlaces:
         restaurant = self._restaurants.get(restaurant_id)
         change = restaurant.correct_website if listing.is_corrected else restaurant.change_website
         try:
-            self._restaurants.save(change(listing.website), restaurant.last_check)
+            self._restaurants.save(change(listing.website))
         except StaleRestaurant:
             return False
         return True

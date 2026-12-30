@@ -18,7 +18,6 @@ from where_to_eat.domain.restaurant import (
     Summary,
     TooManyDeleted,
     refuse_mass_deletion,
-    start_check,
 )
 
 NOW = datetime(2026, 12, 29, tzinfo=UTC)
@@ -34,10 +33,6 @@ NEW = Restaurant(
 
 
 FOUND = replace(NEW, menus=(MENU,), last_check=Found(NOW))
-
-
-def started(restaurant, now):
-    return replace(restaurant, last_check=start_check(restaurant.last_check, now))
 
 
 @pytest.mark.parametrize("change", [{"name": " "}, {"website": "ftp://a.example"}, {"last_check": Found(NOW)}])
@@ -57,25 +52,25 @@ def test_invalid_restaurant(change):
     ],
 )
 def test_check_without_a_menu(problems, expected):
-    failed = started(NEW, NOW).finish_check([], ["page"], problems)
+    failed = NEW.start_check(NOW).finish_check([], ["page"], problems)
     assert failed.last_check == expected and failed.pages_without_menu == {"page"}
-    kept = started(FOUND, NOW).finish_check([], [], problems)
+    kept = FOUND.start_check(NOW).finish_check([], [], problems)
     assert (kept.last_check, kept.menus) == (expected, (MENU,))  # old dishes stay
 
 
 def test_a_website_that_stays_down_is_opened_less_often():
     cafe, waits = NEW, []
     for reason in [Reason.NO_DOMAIN, Reason.UNREACHABLE, *[Reason.NO_DOMAIN] * 4]:
-        cafe = started(started(cafe, NOW), NOW)  # the first of these two checks has died
+        cafe = cafe.start_check(NOW).start_check(NOW)  # the first of these two checks has died
         cafe = cafe.finish_check([], [], {reason: ""})
         waits.append(cafe.last_check.retry_after.days)
     assert waits == [7, 14, 28, 56, 90, 90]
-    up = started(cafe, NOW).finish_check([], [], {})
-    assert started(up, NOW).finish_check([], [], {Reason.UNREACHABLE: ""}).last_check.retry_after == 7 * DAY
+    up = cafe.start_check(NOW).finish_check([], [], {})
+    assert up.start_check(NOW).finish_check([], [], {Reason.UNREACHABLE: ""}).last_check.retry_after == 7 * DAY
 
 
 def test_failed_check():
-    failed = started(NEW, NOW + DAY).fail_check(["page"], "AiError")
+    failed = NEW.start_check(NOW + DAY).fail_check(["page"], "AiError")
     assert failed.last_check == Failed(NOW + DAY, Reason.ERROR, error="AiError") and failed.pages_without_menu == {
         "page"
     }
@@ -107,7 +102,13 @@ FINAL = (Reason.NO_MENU, Reason.BLOCKED, Reason.PAGE_MISSING)
 
 
 def is_due(last_check, **more):
-    known = {"website": "https://a.example", "state": State.ACTIVE, "dish_count": 0, "has_old_reading": False}
+    known = {
+        "website": "https://a.example",
+        "state": State.ACTIVE,
+        "version": 1,
+        "dish_count": 0,
+        "has_old_reading": False,
+    }
     return Summary(id=uuid7(), name="Cafe", last_check=last_check, **known | more).is_due(NOW)
 
 

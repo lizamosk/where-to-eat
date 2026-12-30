@@ -8,7 +8,7 @@ from psycopg.errors import CheckViolation, NotNullViolation
 from tests.domain.test_menu import menu_of
 from where_to_eat.adapters.postgres.restaurants import DuplicateRestaurant, StaleRestaurant
 from where_to_eat.domain.names import letters
-from where_to_eat.domain.restaurant import Reason, start_check
+from where_to_eat.domain.restaurant import Reason
 
 DISH = "INSERT INTO dishes (menu_id, name, name_original, {}) SELECT id, 'a', 'a', {} FROM menus"
 
@@ -75,15 +75,14 @@ def test_every_check_comes_back(world):
     seen = []
 
     def save(restaurant):
-        world.app.restaurants.save(restaurant, world.get(cafe).last_check)
-        assert world.get(cafe) == restaurant
+        saved = world.app.restaurants.save(restaurant)
+        assert world.get(cafe) == saved == replace(restaurant, version=restaurant.version + 1)
         seen.append(world.checked(cafe))
-        return restaurant
+        return saved
 
     def start():
         world.clock.later(days=1)
-        restaurant = world.get(cafe)
-        return save(replace(restaurant, last_check=start_check(restaurant.last_check, world.clock())))
+        return save(world.get(cafe).start_check(world.clock()))
 
     for problems in ({}, {Reason.BLOCKED: "403"}, {Reason.UNREACHABLE: "500"}, {Reason.NO_DOMAIN: "a.example"}):
         save(start().finish_check([], ["p"], problems))
@@ -97,44 +96,40 @@ def test_every_check_comes_back(world):
 def test_late_save_is_refused(world):
     cafe = world.add()
     mine = world.get(cafe)
-    theirs = replace(mine, name="Theirs", last_check=start_check(None, world.clock()))
-    world.app.restaurants.save(theirs, None)
+    theirs = world.app.restaurants.save(mine.start_check(world.clock()))
     with pytest.raises(StaleRestaurant):
-        world.app.restaurants.save(replace(mine, name="Mine"), None)
+        world.app.restaurants.save(mine.change_website("https://b.example/"))
     assert world.get(cafe) == theirs
 
 
-def test_two_first_checks_at_the_same_moment(world):
+def test_two_saves_at_the_same_moment(world):
     cafe = world.add()
     with ThreadPoolExecutor(1) as pool, psycopg.connect(world.database) as other:
-        other.execute("SELECT 1 FROM restaurants WHERE id = %s FOR UPDATE", [cafe])
-        ours = pool.submit(world.app.restaurants.save_check, cafe, None, start_check(None, world.clock()))
+        other.execute("UPDATE restaurants SET version = version + 1 WHERE id = %s", [cafe])
+        ours = pool.submit(world.app.restaurants.save, world.get(cafe).start_check(world.clock()))
         with pytest.raises(TimeoutError):
             ours.result(timeout=0.5)
-        other.execute(
-            "INSERT INTO menu_checks (restaurant_id, state, started_at, attributes) "
-            "VALUES (%s, 'running', now(), '{\"times_down\": 0}')",
-            [cafe],
-        )
         other.commit()
         with pytest.raises(StaleRestaurant):
             ours.result()
 
 
 def test_a_check_that_ends_while_the_restaurant_is_loaded(world):
-    cafe = world.add()
+    """What was loaded is a mix of before and after, so it can't be saved."""
+    cafe = world.add_with_menu("Cafe A", "Soup")
+    before = world.get(cafe)
     with ThreadPoolExecutor(1) as pool, psycopg.connect(world.database) as other:
-        other.execute("LOCK TABLE menu_checks")
+        other.execute("LOCK TABLE menus")
         loading = pool.submit(world.get, cafe)
         with pytest.raises(TimeoutError):
             loading.result(timeout=0.5)
-        other.execute(
-            "INSERT INTO menu_checks (restaurant_id, state, started_at, attributes) "
-            "VALUES (%s, 'found', now(), '{\"finder_version\": 1}')",
-            [cafe],
-        )
+        other.execute("UPDATE restaurants SET version = version + 1 WHERE id = %s", [cafe])
+        other.execute("UPDATE menus SET url = 'https://a.example/new'")
         other.commit()
-        assert loading.result().last_check is None
+        mixed = loading.result()
+    assert (mixed.version, mixed.menus[0].url) == (before.version, "https://a.example/new")
+    with pytest.raises(StaleRestaurant):
+        world.app.restaurants.save(mixed.change_website("https://b.example/"))
 
 
 def test_refused_save_changes_nothing(world):
@@ -142,5 +137,5 @@ def test_refused_save_changes_nothing(world):
     cafe = world.add_with_menu("Cafe A", "Soup")
     before = world.get(cafe)
     with pytest.raises(DuplicateRestaurant):
-        world.app.restaurants.save(replace(before, name="NEXT"), before.last_check)
+        world.app.restaurants.save(replace(before, name="NEXT"))
     assert world.get(cafe) == before
