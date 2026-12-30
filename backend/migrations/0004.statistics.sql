@@ -7,7 +7,9 @@ CREATE TABLE searches (
     dish        text NOT NULL,
     result      text NOT NULL,
     total_ms    integer NOT NULL,
-    attributes  jsonb NOT NULL
+    attributes  jsonb NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_at  timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE job_runs (
@@ -15,5 +17,7 @@ CREATE TABLE job_runs (
     job        text NOT NULL,
     started_at timestamptz NOT NULL,
     total_ms   integer NOT NULL,
-    attributes jsonb NOT NULL
+    attributes jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
 );
