@@ -8,7 +8,7 @@ from uuid import UUID
 from psycopg import Connection
 from psycopg.errors import ExclusionViolation
 from psycopg.rows import TupleRow, class_row, scalar_row
-from psycopg.sql import SQL, Composable
+from psycopg.sql import SQL
 from psycopg.types.json import Jsonb
 
 from where_to_eat.adapters.postgres.database import Pool
@@ -107,7 +107,7 @@ class Restaurants:
             if not row:
                 raise LookupError(f"no restaurant {restaurant_id}")
             name, address, latitude, longitude, website, version, city_id, city, country, *check = row
-            menus = [menu for menu, _ in _menus(conn, SQL("r.id = {}").format(restaurant_id))]
+            menus = [menu for menu, _ in _menus(conn, SQL("r.id = %s"), restaurant_id)]
             pages = conn.cursor(row_factory=scalar_row).execute(
                 "SELECT page_hash FROM pages_without_menu WHERE restaurant_id = %s AND reader_version = %s",
                 [restaurant_id, READER_VERSION],
@@ -184,12 +184,14 @@ class Restaurants:
     def find_copy(self, page_hash: str, url: str, *, not_of: UUID, read_after: datetime) -> MenuFound | None:
         """The same menu, or of the same address if it was read lately: some pages change on every load."""
         with self._pool.connection() as conn:
-            copy = SQL(
-                "m.id = (SELECT m.id FROM menus m WHERE reader_version = {version} AND (page_hash = {hash} "
-                "OR url = {url} AND restaurant_id <> {own} AND created_at > {after}) "
-                "ORDER BY page_hash = {hash} DESC, created_at DESC LIMIT 1)"
-            ).format(version=READER_VERSION, hash=page_hash, url=url, own=not_of, after=read_after)
-            return next((MenuFound(menu, name) for menu, name in _menus(conn, copy)), None)
+            copy = conn.execute(
+                "SELECT id FROM menus WHERE reader_version = %(version)s AND (page_hash = %(hash)s "
+                "OR url = %(url)s AND restaurant_id <> %(own)s AND created_at > %(after)s) "
+                "ORDER BY page_hash = %(hash)s DESC, created_at DESC LIMIT 1",
+                {"version": READER_VERSION, "hash": page_hash, "url": url, "own": not_of, "after": read_after},
+            ).fetchone()
+            menus = _menus(conn, SQL("m.id = %s"), copy[0]) if copy else []
+        return MenuFound(*menus[0]) if menus else None
 
     def is_page_without_menu(self, page_hash: str, city: City) -> bool:
         """Only in the same city: a menu in foreign money is one too, and that depends on the country."""
@@ -240,14 +242,15 @@ class Restaurants:
         return row
 
 
-def _menus(conn: Connection[TupleRow], wanted: Composable) -> list[tuple[Menu, str]]:
+def _menus(conn: Connection[TupleRow], wanted: SQL, key: UUID) -> list[tuple[Menu, str]]:
     """With the names of their restaurants. In one query, because a check can replace them between two."""
     rows = conn.cursor(row_factory=class_row(MenuDishRow)).execute(
         SQL(
             "SELECT m.url, m.page_hash, m.reader_version, m.language, r.name AS restaurant_name, {columns} "
             "FROM menus m JOIN restaurants r ON r.id = m.restaurant_id JOIN dishes d ON d.menu_id = m.id "
             "WHERE {wanted} ORDER BY m.id, d.id"
-        ).format(columns=DISH_COLUMNS, wanted=wanted)
+        ).format(columns=DISH_COLUMNS, wanted=wanted),
+        [key],
     )
     result: list[tuple[Menu, str]] = []
     for menu_id, group in groupby(rows, key=attrgetter("menu_id")):
