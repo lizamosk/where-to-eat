@@ -1,14 +1,16 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
-from functools import cached_property
+from functools import cached_property, partial
 
 import httpx2
 
 from where_to_eat.adapters.ai import Ai
+from where_to_eat.adapters.overture import ReadOverture, read_newest, read_places
 from where_to_eat.adapters.postgres.cities import Cities
 from where_to_eat.adapters.postgres.database import open_pool
 from where_to_eat.adapters.postgres.dishes import DishIndex
 from where_to_eat.adapters.postgres.history import History
+from where_to_eat.adapters.postgres.listings import Listings
 from where_to_eat.adapters.postgres.locks import Locks
 from where_to_eat.adapters.postgres.restaurants import Restaurants
 from where_to_eat.adapters.websites import Resolve, Websites, addresses_of
@@ -17,6 +19,7 @@ from where_to_eat.application.discover import Discover
 from where_to_eat.application.import_places import ImportPlaces
 from where_to_eat.application.read_menus import ReadMenus
 from where_to_eat.application.run_job import RunJob
+from where_to_eat.domain.listing import Listing
 from where_to_eat.entrypoints.settings import BadSettings, Settings
 
 
@@ -34,6 +37,7 @@ class Application:
         websites: httpx2.BaseTransport | None = None,
         resolve: Resolve = addresses_of,
         ai: httpx2.AsyncBaseTransport | None = None,
+        overture: ReadOverture = read_newest,
         clock: Callable[[], datetime] = system_clock,
     ) -> None:
         self._settings = settings
@@ -45,6 +49,7 @@ class Application:
         self.cities = Cities(self._pool)
         self.dishes = DishIndex(self._pool)
         self._history = History(self._pool)
+        self.sources: dict[str, Callable[[], Iterable[Listing]]] = {"overture": partial(read_places, overture)}
 
     @cached_property
     def _ai(self) -> Ai:
@@ -64,7 +69,7 @@ class Application:
 
     @cached_property
     def import_places(self) -> ImportPlaces:
-        return ImportPlaces(self.restaurants, self.cities)
+        return ImportPlaces(self.restaurants, Listings(self._pool), self.cities)
 
     @cached_property
     def read_menus(self) -> ReadMenus:

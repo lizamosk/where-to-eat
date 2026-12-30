@@ -5,9 +5,9 @@ COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c080034
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_PYTHON_DOWNLOADS=never
 COPY pyproject.toml uv.lock .python-version ./
-RUN uv sync --locked --no-dev --extra overture --no-install-project
+RUN uv sync --locked --no-dev --no-install-project
 COPY src src
-RUN uv sync --locked --no-dev --extra overture --no-editable
+RUN uv sync --locked --no-dev --no-editable
 
 FROM base
 WORKDIR /app

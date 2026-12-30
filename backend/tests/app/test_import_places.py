@@ -3,8 +3,7 @@ from dataclasses import astuple
 import pytest
 
 from tests.fakes import FOOD, SITE
-from where_to_eat.adapters.overture import MAX_PLACES, TooManyPlaces
-from where_to_eat.application.import_places import CityNotSupported
+from where_to_eat.application.import_places import MAX_PLACES, CityNotSupported, TooManyPlaces
 from where_to_eat.domain.restaurant import TooManyDeleted
 
 CLOSED = ("Closed", 39.42, [], "restaurant", "Valencia", "permanently_closed")
@@ -106,9 +105,15 @@ def test_an_import_that_would_delete_most_restaurants_changes_nothing(world):
         assert [world.sql(table) for table in tables] == before
 
 
-def test_a_too_large_file_is_refused(world):
-    with pytest.raises(TooManyPlaces, match="100001 places"):
-        world.import_places(*[CLOSED] * (MAX_PLACES + 1))
+def test_places_outside_the_city_are_left_out(world):
+    world.import_places(("Inside", 39.4), ("Outside", 40.1))
+    assert [name for name, *_ in rows(world)] == ["Inside"]
+
+
+def test_a_too_large_source_is_refused(world):
+    small_bar = ("Bar", 39.4, [], "alcoholic_beverage_venue")
+    with pytest.raises(TooManyPlaces, match="overture has more than 100000 places"):
+        world.import_places(*[small_bar] * (MAX_PLACES + 1))
     assert rows(world) == []
 
 

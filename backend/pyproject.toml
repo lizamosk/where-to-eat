@@ -8,6 +8,7 @@ dependencies = [
     "beautifulsoup4~=4.15",
     "fastapi~=0.168",
     "httpx2~=2.18",
+    "overturemaps~=2.2",
     "pillow~=13.0",
     "protego~=0.7",
     "psycopg[binary,pool]~=3.3",
@@ -16,9 +17,6 @@ dependencies = [
     "uvicorn~=0.40",
     "yoyo-migrations~=9.0",
 ]
-
-[project.optional-dependencies]
-overture = ["overturemaps~=2.2"]  # only for the download-overture job
 
 [project.scripts]
 where-to-eat = "where_to_eat.entrypoints.jobs:main"
@@ -87,7 +85,7 @@ max-statements = 30
 
 [tool.ruff.lint.per-file-ignores]
 "src/where_to_eat/entrypoints/jobs.py" = ["T201"]
-"src/where_to_eat/adapters/overture_download.py" = ["ANN401", "TID251", "E402", "PTH", "S608"]  # the library has no types
+"src/where_to_eat/adapters/overture.py" = ["ANN401", "TID251"]  # the library has no types
 "src/where_to_eat/application/*" = ["BLE001"]  # one restaurant or page must not stop the others
 "tests/*" = ["ANN", "ARG005", "PLR0915", "PLW1510", "PT018", "S"]
 "tests/conftest.py" = ["TID251"]
@@ -101,10 +99,9 @@ enable_error_code = ["exhaustive-match", "ignore-without-code", "redundant-expr"
 
 [[tool.mypy.overrides]]
 module = [
-    "where_to_eat.adapters.overture_download",  # the library has no types
+    "where_to_eat.adapters.overture",  # the library has no types
     # Every pydantic model counts as an explicit Any. ruff still bans typing.Any here
     "where_to_eat.adapters.ai",
-    "where_to_eat.adapters.overture",
     "where_to_eat.entrypoints.http",
 ]
 disallow_any_explicit = false
@@ -144,14 +141,13 @@ filterwarnings = ["error"]
 paths = ["src"]
 ignore_decorators = ["@api.*"]
 ignore_names = [
-    "serve", "maps_url", "postcode", "row_factory",  # used by uvicorn, the website, the database and sqlite
+    "serve", "maps_url", "postcode",  # used by uvicorn, the website and the database
     "NUTS", "PEANUTS", "SOY", "SESAME", "MUSTARD", "CELERY", "LUPIN", "SULPHITES",  # the AI answers with them
 ]
 
 [tool.coverage.run]
 branch = true
 source = ["where_to_eat"]
-omit = ["*/overture_download.py"]  # only talks to the internet
 
 [tool.coverage.report]
 fail_under = 96

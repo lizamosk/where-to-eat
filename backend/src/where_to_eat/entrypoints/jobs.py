@@ -4,9 +4,7 @@ import os
 import sys
 from collections.abc import Sequence
 from dataclasses import asdict
-from pathlib import Path
 
-from where_to_eat.adapters.overture import SOURCE, read_places
 from where_to_eat.adapters.postgres.database import migrate
 from where_to_eat.entrypoints.application import Application
 from where_to_eat.entrypoints.settings import Settings
@@ -15,10 +13,7 @@ from where_to_eat.entrypoints.settings import Settings
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="where-to-eat")
     jobs = root.add_subparsers(dest="job", required=True)
-    download = jobs.add_parser("download-overture", help="Saves the newest places of Overture Maps to a file")
-    download.add_argument("file", type=Path)
-    places = jobs.add_parser("import-overture", help="Copies restaurants from this file, without their menus")
-    places.add_argument("file", type=Path)
+    jobs.add_parser("import-places", help="Copies restaurants from all sources, without their menus")
     menus = jobs.add_parser("read-menus", help="Reads menus that are new, old or failed before")
     menus.add_argument("--city", help="Only of this city")
     menus.add_argument("--limit", type=int, help="At most this many restaurants")
@@ -26,14 +21,15 @@ def parser() -> argparse.ArgumentParser:
 
 
 def run(arguments: argparse.Namespace, application: Application) -> int:
-    if arguments.job == "import-overture":
-        with application.run_job(arguments.job) as facts:
-            counts = application.import_places(SOURCE, read_places(arguments.file))
-            facts["counts"] = asdict(counts)
-        print(
-            f"{counts.new} new, {counts.merged} merged, {counts.known} known, {counts.new_website} new website, "
-            f"{counts.deleted} deleted"
-        )
+    if arguments.job == "import-places":
+        for source, read in application.sources.items():
+            with application.run_job(f"import-{source}") as facts:
+                counts = application.import_places(source, read())
+                facts["counts"] = asdict(counts)
+            print(
+                f"{source}: {counts.new} new, {counts.merged} merged, {counts.known} known, "
+                f"{counts.new_website} new website, {counts.deleted} deleted"
+            )
         return 0
     city = application.cities.find(arguments.city) if arguments.city else None
     if arguments.city and not city:
@@ -49,11 +45,6 @@ def run(arguments: argparse.Namespace, application: Application) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     arguments = parser().parse_args(argv)
-    if arguments.job == "download-overture":
-        from where_to_eat.adapters.overture_download import download  # noqa: PLC0415 - heavy, only this job needs it
-
-        print(download(arguments.file))
-        return 0
     settings = Settings.read(os.environ)  # noqa: TID251
     migrate(settings.database_url)
     application = Application(settings)
