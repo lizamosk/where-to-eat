@@ -1,9 +1,11 @@
 import json
 import signal
+import socket
 import subprocess
 import sys
 from collections import Counter
 from contextlib import closing
+from datetime import datetime
 
 import httpx2
 import pytest
@@ -38,12 +40,13 @@ def test_worker(world):
     assert world.state(world.named("Cafe A")) == world.state(world.named("Cafe B")) == "ready"
 
 
-def test_a_source_is_imported_once_a_day(world):
+def test_a_source_is_imported_once_a_day(world, caplog):
     world.overture.places = [("Cafe A", 39.4)]
     world.work()
     world.overture.places = [("Cafe A", 39.4), ("Cafe B", 39.5)]
-    with closing(world.pod()) as other:
+    with closing(world.pod()) as other, caplog.at_level("INFO"):
         other.work(StopWhenIdle())
+    assert "overture: import skipped" in caplog.text
     assert not world.sql("SELECT 1 FROM restaurants WHERE name = 'Cafe B'")
     world.clock.later(days=1)
     world.work()
@@ -116,9 +119,17 @@ def test_process_stops_when_it_is_asked_to(world):
     environment = {"DATABASE_URL": world.database, "AI_API_KEY": "x"}
     command = [sys.executable, "-c", "from where_to_eat.entrypoints.worker import main; main()"]
     with subprocess.Popen(command, env=environment, stderr=subprocess.PIPE, text=True) as process:
-        assert "The worker has started" in process.stderr.readline()
+        time, level, host, thread, _, message = process.stderr.readline().split(maxsplit=5)
+        assert datetime.fromisoformat(time).tzinfo
+        assert (level, host, thread, message) == (
+            "INFO",
+            socket.gethostname(),
+            "MainThread",
+            "The worker has started\n",
+        )
         process.send_signal(signal.SIGTERM)
-        assert process.wait(timeout=30) == 0
+        assert "asked to stop" in process.communicate(timeout=30)[1]
+        assert process.returncode == 0
 
 
 def test_which_overture_places_we_take():

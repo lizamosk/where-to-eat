@@ -1,3 +1,4 @@
+import logging
 import os
 from collections import Counter
 from pathlib import Path
@@ -8,6 +9,8 @@ from psycopg_pool import ConnectionPool
 from yoyo import exceptions, get_backend, read_migrations
 
 from where_to_eat.adapters.postgres.locks import Locks
+
+log = logging.getLogger(__name__)
 
 type Pool = ConnectionPool[Connection[TupleRow]]
 
@@ -33,5 +36,7 @@ def migrate(url: str, folder: Path = Path("migrations")) -> int:
         get_backend(url.replace("postgresql://", "postgresql+psycopg://", 1)) as backend,
     ):
         waiting = backend.to_apply(migrations)
+        if waiting:
+            log.info(f"Migrating the database: {', '.join(one.id for one in waiting)}")
         backend.apply_migrations(waiting)
     return len(waiting)

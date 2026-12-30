@@ -75,7 +75,7 @@ class ReadMenus:
             report(f"{summary.name}: {line}")
             return result
 
-        with ThreadPoolExecutor(self._workers) as pool:
+        with ThreadPoolExecutor(self._workers, "restaurant") as pool:
             results = Counter(pool.map(read, due))
         return Totals(results, Counter(failures))
 

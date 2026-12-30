@@ -17,7 +17,7 @@ A search only reads what the worker has saved. It never opens a website and neve
 
 | Package | What is inside |
 |---|---|
-| `entrypoints/` | `http.py`: the API. `worker.py`: the worker. `application.py` connects everything. `settings.py` |
+| `entrypoints/` | `http.py`: the API. `worker.py`: the worker. `application.py` connects everything. `settings.py`, `logs.py` |
 | `application/` | One use case per file: `discover`, `check_menus`, `read_menus`, `import_places`, `work`, `run_job`. |
 | `adapters/` | The outside world: `postgres/`, `websites.py`, `ai.py`, `overture.py`, `pictures.py` |
 | `domain/` | The rules, with the standard library only |
@@ -90,6 +90,9 @@ killed leaves none, and nothing raises an alert.
 
 There is no queue: what is due follows from the tables, so a worker can stop at any moment. Asked to stop, it starts no more
 restaurants and finishes those it has started. If it is killed, they are checked again after 6 hours.
+
+Every log line, also of the API, has the time, the level, the host (the pod or the container) and the thread. The worker logs
+what it does and why, also when it skips an import or waits.
 
 ## Menu check
 

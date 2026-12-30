@@ -10,6 +10,7 @@ from where_to_eat.adapters.postgres.cities import Cities
 from where_to_eat.adapters.postgres.database import open_pool
 from where_to_eat.adapters.postgres.dishes import DishIndex
 from where_to_eat.adapters.postgres.history import History
+from where_to_eat.adapters.postgres.imports import Imports
 from where_to_eat.adapters.postgres.listings import Listings
 from where_to_eat.adapters.postgres.locks import Locks
 from where_to_eat.adapters.postgres.restaurants import Restaurants
@@ -62,7 +63,7 @@ class Application:
 
     @cached_property
     def import_places(self) -> ImportPlaces:
-        return ImportPlaces(self.restaurants, Listings(self._pool), self.cities, self._clock)
+        return ImportPlaces(self.restaurants, Listings(self._pool), self.cities)
 
     @cached_property
     def read_menus(self) -> ReadMenus:
@@ -71,7 +72,8 @@ class Application:
     @cached_property
     def work(self) -> Work:
         run_job = RunJob(self._history, self._clock)
-        return Work(self._sources, self.import_places, self.read_menus, run_job)
+        imports = Imports(self._pool)
+        return Work(self._sources, imports, self.import_places, self.read_menus, run_job, self._clock)
 
     def close(self) -> None:
         self._pool.close()
