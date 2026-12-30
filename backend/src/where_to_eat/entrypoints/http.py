@@ -1,3 +1,4 @@
+import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -18,6 +19,7 @@ from where_to_eat.domain.geography import Coordinates
 from where_to_eat.domain.reading import clean
 from where_to_eat.domain.search import FoundDish, NotADish, Place, PlaceWithDishes
 from where_to_eat.entrypoints.application import Application
+from where_to_eat.entrypoints.logs import start_logs
 from where_to_eat.entrypoints.settings import Settings
 
 MatchName = Literal["exact", "similar", "alternative", "near", "partial"]  # in the order of Match
@@ -115,7 +117,7 @@ def create_api(application: Application) -> FastAPI:
         application.close()
 
     api = FastAPI(title="Where to Eat", lifespan=lifespan)
-    discover = application.discover  # now, so missing settings stop the start
+    discover = application.discover
 
     @api.get("/health")
     def health() -> dict[str, str]:
@@ -154,6 +156,10 @@ def create_api(application: Application) -> FastAPI:
 
 
 def serve() -> FastAPI:
+    start_logs()
+    for server in (logging.getLogger("uvicorn"), logging.getLogger("uvicorn.access")):
+        server.handlers.clear()
+        server.propagate = True
     settings = Settings.read(os.environ)  # noqa: TID251
     migrate(settings.database_url)
     return create_api(Application(settings))

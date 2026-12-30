@@ -3,6 +3,7 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
+import httpx2
 lazy import shapely
 lazy from overturemaps import core
 
@@ -28,7 +29,9 @@ class OvertureFailed(Exception):
 
 def read_newest(kind: str) -> Iterator[Record]:
     """What the newest monthly release has in our box."""
-    reader = core.record_batch_reader(kind, BOX)
+    # The library asks only once per process which release is the newest
+    release = httpx2.get(core.STAC_CATALOG_URL).raise_for_status().json()["latest"]
+    reader = core.record_batch_reader(kind, BOX, release=release)
     if reader is None:
         raise OvertureFailed(f"Overture did not answer for {kind}")
     for batch in reader:

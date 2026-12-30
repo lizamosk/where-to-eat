@@ -141,10 +141,12 @@ def is_due(status, **more):
     [
         (New(), 0, True),
         (New(), 9, True),  # another website
-        (Checking(NOW - timedelta(minutes=59)), 0, False),
-        (Checking(NOW - timedelta(minutes=60)), 0, True),
-        (Failed(NOW, Reason.ERROR), 0, True),
-        (Failed(NOW, Reason.UNREACHABLE), 0, True),
+        (Checking(NOW - timedelta(hours=5)), 0, False),
+        (Checking(NOW - timedelta(hours=6)), 0, True),
+        (Failed(NOW, Reason.ERROR), 0, False),
+        (Failed(NOW - timedelta(days=1), Reason.ERROR), 0, True),
+        (Failed(NOW - timedelta(days=6), Reason.UNREACHABLE), 0, False),
+        (Failed(NOW - timedelta(days=7), Reason.UNREACHABLE), 0, True),
         *[(Failed(NOW, reason), 0, False) for reason in FINAL],
         *[(Failed(OLD, reason), 0, True) for reason in FINAL],
         (Failed(NOW, Reason.NO_MENU, FINDER_VERSION - 1), 0, True),
@@ -161,7 +163,9 @@ def test_when_to_check(status, dish_count, expected):
 
 
 def test_old_reading_is_due():
-    assert is_due(Ready(NOW), kinds=None, website=None, dish_count=9, has_old_reading=True)
+    old = {"kinds": None, "website": None, "dish_count": 9, "has_old_reading": True}
+    assert is_due(Ready(NOW - timedelta(days=7)), **old)
+    assert not is_due(Ready(NOW - timedelta(days=6)), **old)
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import cached_property, partial
 
@@ -10,6 +10,7 @@ from where_to_eat.adapters.postgres.cities import Cities
 from where_to_eat.adapters.postgres.database import open_pool
 from where_to_eat.adapters.postgres.dishes import DishIndex
 from where_to_eat.adapters.postgres.history import History
+from where_to_eat.adapters.postgres.imports import Imports
 from where_to_eat.adapters.postgres.listings import Listings
 from where_to_eat.adapters.postgres.locks import Locks
 from where_to_eat.adapters.postgres.restaurants import Restaurants
@@ -19,8 +20,8 @@ from where_to_eat.application.discover import Discover
 from where_to_eat.application.import_places import ImportPlaces
 from where_to_eat.application.read_menus import ReadMenus
 from where_to_eat.application.run_job import RunJob
-from where_to_eat.domain.listing import Listing
-from where_to_eat.entrypoints.settings import BadSettings, Settings
+from where_to_eat.application.work import Sources, Work
+from where_to_eat.entrypoints.settings import Settings
 
 
 def system_clock() -> datetime:
@@ -41,7 +42,7 @@ class Application:
         clock: Callable[[], datetime] = system_clock,
     ) -> None:
         self._settings = settings
-        self._ai_transport = ai
+        self._ai = Ai(settings.ai_api_key, settings.ai_model, ai)
         self._clock = clock
         self._pool = open_pool(settings.database_url)
         self._websites = Websites(websites, resolve)
@@ -49,14 +50,7 @@ class Application:
         self.cities = Cities(self._pool)
         self.dishes = DishIndex(self._pool)
         self._history = History(self._pool)
-        self.sources: dict[str, Callable[[], Iterable[Listing]]] = {"overture": partial(read_places, overture)}
-
-    @cached_property
-    def _ai(self) -> Ai:
-        settings = self._settings
-        if not settings.ai_api_key:
-            raise BadSettings("AI_API_KEY must be set")
-        return Ai(settings.ai_api_key, settings.ai_model, self._ai_transport)
+        self._sources: Sources = {"overture": partial(read_places, overture)}
 
     @cached_property
     def discover(self) -> Discover:
@@ -76,8 +70,10 @@ class Application:
         return ReadMenus(self.restaurants, self.check_menus, self._clock, self._settings.max_workers)
 
     @cached_property
-    def run_job(self) -> RunJob:
-        return RunJob(self._history, self._clock)
+    def work(self) -> Work:
+        run_job = RunJob(self._history, self._clock)
+        imports = Imports(self._pool)
+        return Work(self._sources, imports, self.import_places, self.read_menus, run_job, self._clock)
 
     def close(self) -> None:
         self._pool.close()

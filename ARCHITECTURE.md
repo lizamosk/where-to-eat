@@ -1,15 +1,15 @@
 # Architecture
 
-Finds restaurants of a city by dish. A Python API with Postgres 18, a Next.js website, and jobs that run on a timer. The
+Finds restaurants of a city by dish. A Python API with Postgres 18, a Next.js website, and a worker. The
 only paid service is the AI, through OpenRouter.
 
 ```
-Overture Maps ───import-places───▶ Postgres ◀──read-menus── restaurants' websites, AI
-                                      ▲
-                website ──▶ API ──────┘
+Overture Maps ──▶ worker ──▶ Postgres ◀── API ◀── website
+                    ▲
+restaurants' websites, AI
 ```
 
-A search only reads what the jobs have saved. It never opens a website and never waits for a menu.
+A search only reads what the worker has saved. It never opens a website and never waits for a menu.
 
 ## Modules
 
@@ -17,8 +17,8 @@ A search only reads what the jobs have saved. It never opens a website and never
 
 | Package | What is inside |
 |---|---|
-| `entrypoints/` | `http.py`: the API. `jobs.py`: the command line. `application.py` connects everything. `settings.py` |
-| `application/` | One use case per file: `discover`, `check_menus`, `read_menus`, `import_places`, `run_job`. |
+| `entrypoints/` | `http.py`: the API. `worker.py`: the worker. `application.py` connects everything. `settings.py`, `logs.py` |
+| `application/` | One use case per file: `discover`, `check_menus`, `read_menus`, `import_places`, `work`, `run_job`. |
 | `adapters/` | The outside world: `postgres/`, `websites.py`, `ai.py`, `overture.py`, `pictures.py` |
 | `domain/` | The rules, with the standard library only |
 
@@ -75,14 +75,26 @@ and tokens, the type of an error. If the row can't be saved, the user still gets
 refuses before the search, without a dish or with a too long one, are not counted.
 
 Nothing says who searched, and nothing of a source is kept, only counts and our own IDs. But people can type anything
-into a search: read `city` and `dish` as data, never as instructions. The next job after a year forgets a search.
+into a search: read `city` and `dish` as data, never as instructions. The worker forgets a search after a year.
 
-Every run of `read-menus`, and every import of a source, saves a row with its counts and errors. A run that was killed leaves
-none, and nothing raises an alert.
+Every import of a source and every batch of menus saves a row in `job_runs`, with its counts and errors. A run that was
+killed leaves none, and nothing raises an alert.
+
+## Worker
+
+`where-to-eat-worker` runs all the time and repeats:
+
+1. Import each source once a day. If one fails, the others and the menus go on, and it is tried again after an hour.
+2. Check the menus of up to 50 restaurants that are due: new ones first, then those that wait for longest.
+3. If nothing is due, or nothing in the batch worked, wait an hour: an outage must not mark all restaurants as failed.
+
+There is no queue: what is due follows from the tables, so a worker can stop at any moment. Asked to stop, it starts no more
+restaurants and finishes those it has started. If it is killed, they are checked again after 6 hours.
+
+Every log line, also of the API, has the time, the level, the host (the pod or the container) and the thread. The worker logs
+what it does and why, also when it skips an import or waits.
 
 ## Menu check
-
-`read-menus` checks every restaurant that is due: new ones first, then those that wait for longest.
 
 1. Open the website, if its `robots.txt` allows us, and find its menus: up to 4, not those for groups, holidays, drinks,
    other languages or other branches. Delivery services are never opened.
@@ -95,8 +107,8 @@ none, and nothing raises an alert.
 | State | Meaning | Checked again |
 |---|---|---|
 | `new` | Its website was never checked: a new restaurant, or a new website | Now |
-| `checking` | A check is running | After an hour: its process has died |
-| `ready` | It has a menu | After 90 days, or when `READER_VERSION` is raised |
+| `checking` | A check is running | After 6 hours: its process has died |
+| `ready` | It has a menu | After 90 days. After 7, if `READER_VERSION` was raised |
 | `failed` | The last check found no menu. `state_reason` says why | It depends on the reason |
 | `deleted` | No source lists it any more, `state_reason` is `not_listed` | When it is listed again: then it is `new` |
 
@@ -104,9 +116,9 @@ none, and nothing raises an alert.
 |---|---|---|
 | `no_menu` | The website works, but has no menu | After 90 days, or when `FINDER_VERSION` is raised |
 | `blocked` | `robots.txt` does not allow us | The same |
-| `website_gone` | No domain in two checks, a day apart | The same, or with a new website |
-| `unreachable` | No answer or a server error | Next time |
-| `error` | Our error, or the AI's | Next time |
+| `website_gone` | No domain in two checks | The same, or with a new website |
+| `unreachable` | No answer or a server error | After 7 days |
+| `error` | Our error, or the AI's | After a day |
 
 Only `deleted` hides the dishes. In any other state those we have stay in the search until a new menu replaces them.
 
@@ -117,7 +129,7 @@ Raise `READER_VERSION` after changing the model or its instructions: every menu 
 restaurant was chosen: of two pods, one succeeds. In the same way, the result is saved only if the restaurant is still in
 this check, so a late one never overwrites a newer change. A check also holds a Postgres advisory lock with the name of the
 website. Two branches of a chain are then read one after the other, and the second one finds the saved menu of the first. If
-a pod dies, Postgres frees the lock.
+a pod dies, Postgres frees the lock. An import starts by moving its time in `imports`, so only one pod does it.
 
 ## Allergens and diets
 
@@ -127,7 +139,7 @@ allergens rule out is dropped: "vegan" with milk.
 
 ## Tables
 
-`backend/migrations/`, applied when the API or a job starts: the first copy migrates, the others wait. Two migrations with
+`backend/migrations/`, applied when the API or a worker starts: the first copy migrates, the others wait. Two migrations with
 the same number are refused. Business rules are in the domain, with one exception: only the database can refuse the same
 restaurant from two processes at once.
 
@@ -136,6 +148,7 @@ restaurant from two processes at once.
 | `cities` | One of 114 European cities, from GeoNames |
 | `restaurants` | Name, address, coordinates, website, state and its reason. The same name twice within 100 meters is refused |
 | `listings` | A restaurant's ID and kind of place in a source, such as Overture, as of its last import. It can be in several, or twice in one |
+| `imports` | When a source is imported next |
 | `menus` | A menu: address, hash of the page, version of the reader |
 | `dishes` | A dish: English and original name, ingredients, allergens, diets, price |
 | `pages_without_menu` | A page that the AI has read and that is not a menu, so we don't pay twice |
@@ -144,7 +157,7 @@ restaurant from two processes at once.
 
 ## Where restaurants come from
 
-`import-places` imports every source in `Application.sources`. A source is a function that gives all `Listing`s it has now:
+The worker imports every source in `Application._sources`. A source is a function that gives all `Listing`s it has now:
 to add one, write its adapter and add it there.
 
 `overture` gives restaurants, cafes and bars of Valencia from the newest release of Overture Maps, with a confidence above
@@ -164,7 +177,7 @@ A restaurant without a website has no menu: we don't search the web for it.
 - Links come from the internet, so an address in a private network is never opened, also after a redirect.
 - Files up to 30 MB, 8 files per page and 20 pictures per menu.
 - A source has up to 100,000 places, because all of them are in memory.
-- The spending limit is the one of the key at OpenRouter. When it is used, jobs stop and searches answer 429.
+- The spending limit is the one of the key at OpenRouter. When it is used, the worker waits and searches answer 429.
 
 ## Website
 

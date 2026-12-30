@@ -70,7 +70,7 @@ class ImportPlaces:
                     result.new_website += self._change_website(ours.restaurant_id, listing)
         self._listings.replace(source, listings_of)
         listed = self._listings.restaurants()
-        for one in self._restaurants.summaries(None):
+        for one in self._restaurants.summaries():
             status = after_import(one.status, is_listed=one.id in listed)
             if status != one.status:
                 with suppress(StaleRestaurant):  # the next import does it
