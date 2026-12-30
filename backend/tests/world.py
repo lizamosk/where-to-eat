@@ -1,6 +1,3 @@
-import json
-import sqlite3
-from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid7
@@ -9,12 +6,13 @@ import psycopg
 from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
-from tests.fakes import FakeAi, FakeClock, FakeWeb
-from where_to_eat.adapters.overture import SOURCE, read_places
+from tests.fakes import FakeAi, FakeClock, FakeOverture, FakeWeb
+from where_to_eat.adapters.overture import read_places
 from where_to_eat.domain.dish import Dish
 from where_to_eat.domain.geography import Address, Coordinates
 from where_to_eat.domain.menu import READER_VERSION, Menu
 from where_to_eat.domain.restaurant import Checking, New, Restaurant
+from where_to_eat.entrypoints import jobs
 from where_to_eat.entrypoints.application import Application
 from where_to_eat.entrypoints.http import create_api
 from where_to_eat.entrypoints.settings import Settings
@@ -26,6 +24,7 @@ class World:
     def __init__(self, database, folder):
         self.database, self.folder = database, folder
         self.web, self.ai, self.clock = FakeWeb(), FakeAi(), FakeClock()
+        self.overture = FakeOverture()
         self.app = self.pod()
         self.api = TestClient(create_api(self.app))
 
@@ -33,7 +32,12 @@ class World:
         """One more application on the same database and the same outside world."""
         settings = Settings.read({"DATABASE_URL": self.database, "AI_API_KEY": "x", "MAX_WORKERS": "1"})
         return Application(
-            settings, websites=self.web, resolve=lambda host: ["93.184.216.34"], ai=self.ai, clock=self.clock
+            settings,
+            websites=self.web,
+            resolve=lambda host: ["93.184.216.34"],
+            ai=self.ai,
+            overture=self.overture,
+            clock=self.clock,
         )
 
     def close(self):
@@ -104,31 +108,17 @@ class World:
         totals = self.app.read_menus(lines.append, city and self.city(city), limit)
         return lines, dict(totals.by_result)
 
-    def import_places(self, *rows, corrections=None, source=SOURCE):
-        """(name, lat) and more: websites, kind, town, status. The ID is "o1", "o2"..."""
-        file, ours = self.folder / "overture.db", self.folder / "ours.csv"
-        file.unlink(missing_ok=True)
-        with closing(sqlite3.connect(file)) as conn, conn:
-            conn.execute("CREATE TABLE places (id, name, city, address, lat, lng, websites, status, hierarchy)")
-            for number, (name, lat, *rest) in enumerate(rows, 1):
-                more = dict(zip(("websites", "kind", "town", "status"), rest, strict=False))
-                address = {"street": "Overture street", "postcode": "46001", "country": "ES"}
-                values = (
-                    f"o{number}",
-                    name,
-                    "Valencia",
-                    json.dumps(address | {"city": more.get("town", "Valencia")}),
-                    lat,
-                    -0.3,
-                    json.dumps(more.get("websites", [])),
-                    more.get("status"),
-                    json.dumps(["food_and_drink", more.get("kind", "restaurant")]),
-                )
-                conn.execute("INSERT INTO places VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", values)
+    def run_job(self, *arguments):
+        return jobs.run(jobs.parser().parse_args(arguments), self.app)
+
+    def import_places(self, *places, corrections=None, source="overture"):
+        """See FakeOverture."""
+        self.overture.places = places
+        ours = self.folder / "ours.csv"
         ours.write_text(
             "overture_id,website,note\n" + "".join(f"{k},{v or ''},\n" for k, v in (corrections or {}).items())
         )
-        return self.app.import_places(source, read_places(file, ours))
+        return self.app.import_places(source, read_places(self.overture, ours))
 
     def named(self, name):
         [row] = self.sql("SELECT id FROM restaurants WHERE name = %s", name)

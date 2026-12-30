@@ -10,6 +10,7 @@ from yoyo.exceptions import MigrationConflict
 
 from tests.world import MIGRATIONS
 from where_to_eat.adapters.postgres.database import migrate, open_pool
+from where_to_eat.adapters.postgres.listings import Listings
 from where_to_eat.adapters.postgres.restaurants import Restaurants
 from where_to_eat.domain.dish import Diet
 from where_to_eat.domain.restaurant import Failed, New, Ready, Reason
@@ -106,7 +107,7 @@ def test_old_rows_can_be_loaded(empty, tmp_path):
     try:
         restaurants = Restaurants(pool)
         loaded = {one.id: restaurants.get(one.id) for one in restaurants.summaries(None)}
-        assert restaurants.known_listings("overture").keys() == {"o1"}
+        assert Listings(pool).known("overture").keys() == {"o1"}
     finally:
         pool.close()
     assert {key: one.status for key, one in loaded.items()} == {

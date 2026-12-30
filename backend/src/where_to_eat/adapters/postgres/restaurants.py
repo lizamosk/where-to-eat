@@ -1,5 +1,5 @@
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import asdict, astuple, dataclass
 from datetime import datetime
 from uuid import UUID
@@ -14,7 +14,6 @@ from where_to_eat.adapters.postgres.dishes import DISH_COLUMNS, INSERT_DISH, Dis
 from where_to_eat.domain.branches import Branch
 from where_to_eat.domain.dish import Dish
 from where_to_eat.domain.geography import City, Coordinates
-from where_to_eat.domain.listing import Listing
 from where_to_eat.domain.menu import READER_VERSION, Menu
 from where_to_eat.domain.menu_check import MenuFound
 from where_to_eat.domain.names import letters
@@ -268,21 +267,6 @@ class Restaurants:
             for key, name, website, *status, kinds, dish_count, has_old_reading in rows
         ]
 
-    def known_listings(self, source: str) -> dict[str, Known]:
-        """By the ID in this source."""
-        with self._pool.connection() as conn:
-            rows = conn.execute(
-                "SELECT source_id, r.id, website FROM listings JOIN restaurants r ON r.id = restaurant_id "
-                "WHERE source = %s",
-                [source],
-            ).fetchall()
-        return {source_id: Known(key, website) for source_id, key, website in rows}
-
-    def listed(self) -> set[UUID]:
-        """In any source."""
-        with self._pool.connection() as conn:
-            return set(conn.cursor(row_factory=scalar_row).execute("SELECT DISTINCT restaurant_id FROM listings"))
-
     def closest_with_name(self, name: str, city: City, location: Coordinates) -> Known:
         with self._pool.connection() as conn:
             row = (
@@ -297,20 +281,6 @@ class Restaurants:
         if not row:
             raise LookupError(f"no restaurant {name} in {city.name}")
         return row
-
-    def replace_listings(self, source: str, listings: Mapping[UUID, Sequence[Listing]]) -> None:
-        rows = [(source, one.id, key, list(one.kinds)) for key, group in listings.items() for one in group]
-        with self._pool.connection() as conn, conn.cursor() as cursor:
-            cursor.executemany(
-                "INSERT INTO listings (source, source_id, restaurant_id, kinds) VALUES (%s, %s, %s, %s) "
-                "ON CONFLICT (source, source_id) DO UPDATE SET kinds = excluded.kinds, updated_at = now() "
-                "WHERE listings.kinds IS DISTINCT FROM excluded.kinds",
-                rows,
-            )
-            cursor.execute(
-                "DELETE FROM listings WHERE source = %s AND source_id <> ALL(%s)",
-                [source, [source_id for _, source_id, *_ in rows]],
-            )
 
 
 def _dishes(conn: Connection[TupleRow], menu_ids: Sequence[UUID]) -> defaultdict[UUID, list[Dish]]:

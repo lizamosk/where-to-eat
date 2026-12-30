@@ -4,7 +4,7 @@ Finds restaurants of a city by dish. A Python API with Postgres 18, a Next.js we
 only paid service is the AI, through OpenRouter.
 
 ```
-Overture Maps ──import-overture──▶ Postgres ◀──read-menus── restaurants' websites, AI
+Overture Maps ───import-places───▶ Postgres ◀──read-menus── restaurants' websites, AI
                                       ▲
                 website ──▶ API ──────┘
 ```
@@ -19,7 +19,7 @@ A search only reads what the jobs have saved. It never opens a website and never
 |---|---|
 | `entrypoints/` | `http.py`: the API. `jobs.py`: the command line. `application.py` connects everything. `settings.py` |
 | `application/` | One use case per file: `discover`, `check_menus`, `read_menus`, `import_places`, `run_job`. |
-| `adapters/` | The outside world: `postgres/`, `websites.py`, `ai.py`, `overture*.py`, `pictures.py` |
+| `adapters/` | The outside world: `postgres/`, `websites.py`, `ai.py`, `overture.py`, `pictures.py` |
 | `domain/` | The rules, with the standard library only |
 
 The domain:
@@ -77,7 +77,7 @@ refuses before the search, without a dish or with a too long one, are not counte
 Nothing says who searched, and nothing of a source is kept, only counts and our own IDs. But people can type anything
 into a search: read `city` and `dish` as data, never as instructions. The next job after a year forgets a search.
 
-Every run of `import-overture` and `read-menus` saves a row with its counts and errors. A run that was killed leaves
+Every run of `read-menus`, and every import of a source, saves a row with its counts and errors. A run that was killed leaves
 none, and nothing raises an alert.
 
 ## Menu check
@@ -144,13 +144,15 @@ restaurant from two processes at once.
 
 ## Where restaurants come from
 
-`download-overture` saves restaurants, cafes and bars of Valencia from Overture Maps, only with a confidence above 0.95.
-`import-overture` copies them. Bars without a website, betting shops and other towns are left out. Our corrections of
-wrong websites are in `overture_corrections.csv`, and they win.
+`import-places` imports every source in `Application.sources`. A source is a function that gives all `Listing`s it has now:
+to add one, write its adapter and add it there.
 
-Overture is the only source now, but only its adapter and jobs know it. Another source needs an adapter that makes
-`Listing`s, and a job. The same name within 100 meters is the same restaurant. Still to decide with the second source:
-whose website wins when they disagree.
+`overture` gives restaurants, cafes and bars of Valencia from the newest release of Overture Maps, with a confidence above
+0.95. Our corrections of wrong websites are in `overture_corrections.csv`, and they win.
+
+From every source, bars without a website, betting shops and other towns are left out. The same name within 100 meters is
+the same restaurant. Still to decide with the second source: whose website wins. Now it is that of the last import, also
+over our corrections, so two sources would overwrite each other every time.
 
 A `deleted` restaurant keeps its row and menus: a place near the confidence limit can come back, and then unchanged pages
 cost no AI. An import without more than half of the restaurants that its source had is refused before it changes anything.
@@ -161,7 +163,7 @@ A restaurant without a website has no menu: we don't search the web for it.
 
 - Links come from the internet, so an address in a private network is never opened, also after a redirect.
 - Files up to 30 MB, 8 files per page and 20 pictures per menu.
-- An import has up to 100,000 places, because all of them are in memory.
+- A source has up to 100,000 places, because all of them are in memory.
 - The spending limit is the one of the key at OpenRouter. When it is used, jobs stop and searches answer 429.
 
 ## Website

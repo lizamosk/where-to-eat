@@ -31,7 +31,7 @@ jobs:
           fetch-depth: 2  # also the commit before: main, in a pull request
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Install
-        run: uv sync --locked --extra overture
+        run: uv sync --locked
       - name: Format (ruff)
         if: ${{ !cancelled() }}
         run: uv run ruff format --check .

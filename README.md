@@ -57,11 +57,11 @@ opens the site by the computer's IP address.
 
 ## Fill the database
 
-From `backend/`. The first two are free, and add restaurants without menus:
+From `backend/`. This one is free, and adds the restaurants of [Overture Maps](https://overturemaps.org) without their
+menus. It takes about a minute and a half:
 
 ```bash
-uv run --extra overture --env-file ../.env where-to-eat download-overture places.db
-uv run --env-file ../.env where-to-eat import-overture places.db
+uv run --env-file ../.env where-to-eat import-places
 ```
 
 This one reads their menus and costs AI money, about 0.2-0.3 cents per restaurant. Start with a few:
@@ -70,7 +70,7 @@ This one reads their menus and costs AI money, about 0.2-0.3 cents per restauran
 uv run --env-file ../.env where-to-eat read-menus --city Valencia --limit 20
 ```
 
-All of them can run again at any time: they only do what is new or due. If Overture has a wrong website, put the right
+Both can run again at any time: they only do what is new or due. If Overture has a wrong website, put the right
 one in `overture_corrections.csv` and import again.
 
 ## Settings
@@ -85,7 +85,7 @@ one in `overture_corrections.csv` and import again.
 
 ## Statistics
 
-Every search and every run of `import-overture` and `read-menus` is saved, see [ARCHITECTURE.md](ARCHITECTURE.md#statistics). With the database of
+Every search and every run of `import-places` and `read-menus` is saved, see [ARCHITECTURE.md](ARCHITECTURE.md#statistics). With the database of
 Compose:
 
 ```bash

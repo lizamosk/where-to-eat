@@ -1276,6 +1276,7 @@ dependencies = [
     { name = "beautifulsoup4" },
     { name = "fastapi" },
     { name = "httpx2" },
+    { name = "overturemaps" },
     { name = "pillow" },
     { name = "protego" },
     { name = "psycopg", extra = ["binary", "pool"] },
@@ -1283,11 +1284,6 @@ dependencies = [
     { name = "pypdfium2" },
     { name = "uvicorn" },
     { name = "yoyo-migrations" },
-]
-
-[package.optional-dependencies]
-overture = [
-    { name = "overturemaps" },
 ]
 
 [package.dev-dependencies]
@@ -1308,7 +1304,7 @@ requires-dist = [
     { name = "beautifulsoup4", specifier = "~=4.15" },
     { name = "fastapi", specifier = "~=0.168" },
     { name = "httpx2", specifier = "~=2.18" },
-    { name = "overturemaps", marker = "extra == 'overture'", specifier = "~=2.2" },
+    { name = "overturemaps", specifier = "~=2.2" },
     { name = "pillow", specifier = "~=13.0" },
     { name = "protego", specifier = "~=0.7" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = "~=3.3" },
@@ -1317,7 +1313,6 @@ requires-dist = [
     { name = "uvicorn", specifier = "~=0.40" },
     { name = "yoyo-migrations", specifier = "~=9.0" },
 ]
-provides-extras = ["overture"]
 
 [package.metadata.requires-dev]
 dev = [

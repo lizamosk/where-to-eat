@@ -8,6 +8,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import httpx2
+import shapely
+
+from where_to_eat.adapters.overture import BORDER
 
 SITE = "https://a.example"
 FOOD = "<p>Sopa 5,50</p><p>Paella 14,00</p><p>Tortilla 7,00</p><p>Pollo 11,50</p><p>Flan 4,50</p>"
@@ -40,6 +43,43 @@ class FakeWeb(httpx2.BaseTransport):
         if page.startswith("->"):
             return httpx2.Response(302, headers={"location": page[2:]})
         return httpx2.Response(200, headers={"content-type": "text/html"}, text=page)
+
+
+class FakeOverture:
+    """Places as (name, lat) and more: websites, kind, town, status. The ID is "o1", "o2"..."""
+
+    def __init__(self):
+        self.places = []
+        self.error = None
+
+    def __call__(self, kind):
+        if self.error:
+            raise self.error
+        if kind == "division_area":
+            border = shapely.to_wkb(shapely.box(-1, 39, 0, 40))
+            return [{"division_id": BORDER, "class": "land", "geometry": border}]
+        return (self.place(f"o{number}", *place) for number, place in enumerate(self.places, 1))
+
+    @staticmethod
+    def place(key, name, lat, *rest):
+        more = dict(zip(("websites", "kind", "town", "status"), rest, strict=False))
+        return {
+            "id": key,
+            "names": {"primary": name},
+            "taxonomy": {"hierarchy": ["food_and_drink", more.get("kind", "restaurant")]},
+            "confidence": 0.96,
+            "operating_status": more.get("status"),
+            "websites": more.get("websites"),
+            "addresses": [
+                {
+                    "freeform": "Overture street",
+                    "postcode": "46001",
+                    "locality": more.get("town", "Valencia"),
+                    "country": "ES",
+                }
+            ],
+            "geometry": shapely.to_wkb(shapely.Point(-0.3, lat)),
+        }
 
 
 class FakeAi(httpx2.AsyncBaseTransport):

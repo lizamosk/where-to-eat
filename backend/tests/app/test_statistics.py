@@ -1,11 +1,8 @@
-import sqlite3
 from contextlib import contextmanager
 
 import httpx2
 import psycopg
 import pytest
-
-from where_to_eat.entrypoints import jobs
 
 MODEL = "mistralai/mistral-5-flash"
 
@@ -142,16 +139,12 @@ def test_a_search_is_answered_also_when_it_can_not_be_saved(world, caplog):
     assert searches(world) == []
 
 
-def run(world, *arguments):
-    return jobs.run(jobs.parser().parse_args(arguments), world.app)
-
-
 def test_each_run_of_a_job_is_saved(world):
     world.import_places(("Cafe A", 39.4, ["https://a.example/"]))
-    run(world, "import-overture", str(world.folder / "overture.db"))
+    world.run_job("import-places")
     world.web.pages = {"/": "<p>Soup 1,00</p>"}
     world.ai.broken_by = "Soup"
-    run(world, "read-menus")
+    world.run_job("read-menus")
     imported, read = job_runs(world)
     assert (imported["job"], read["job"]) == ("import-overture", "read-menus")
     assert imported["attributes"] == {"counts": {"new": 0, "merged": 0, "known": 1, "new_website": 0, "deleted": 0}}
@@ -160,10 +153,11 @@ def test_each_run_of_a_job_is_saved(world):
 
 
 def test_a_job_that_stops_with_an_error(world):
-    with pytest.raises(sqlite3.OperationalError):
-        run(world, "import-overture", str(world.folder / "missing.db"))
+    world.overture.error = ConnectionError()
+    with pytest.raises(ConnectionError):
+        world.run_job("import-places")
     [row] = job_runs(world)
-    assert (row["job"], row["attributes"]) == ("import-overture", {"error": "OperationalError"})
+    assert (row["job"], row["attributes"]) == ("import-overture", {"error": "ConnectionError"})
 
 
 @pytest.mark.parametrize(
@@ -173,10 +167,11 @@ def test_a_job_that_stops_with_an_error(world):
 def test_a_job_ends_as_before_when_statistics_fail(world, caplog, capsys, table, logged):
     world.import_places(("Cafe A", 39.4))
     with without_table(world, table):
-        assert run(world, "import-overture", str(world.folder / "overture.db")) == 0
-        with pytest.raises(sqlite3.OperationalError):
-            run(world, "import-overture", str(world.folder / "missing.db"))
-    assert capsys.readouterr().out.startswith("0 new, 0 merged, 1 known")
+        assert world.run_job("import-places") == 0
+        world.overture.error = ConnectionError()
+        with pytest.raises(ConnectionError):
+            world.run_job("import-places")
+    assert capsys.readouterr().out.startswith("overture: 0 new, 0 merged, 1 known")
     assert logged in caplog.text
 
 
@@ -184,7 +179,7 @@ def test_old_searches_are_forgotten_also_when_the_run_can_not_be_saved(world):
     world.discover("soup")
     world.clock.later(days=366)
     with without_table(world, "job_runs"):
-        run(world, "read-menus")
+        world.run_job("read-menus")
     assert searches(world) == []
 
 
@@ -193,5 +188,5 @@ def test_searches_are_forgotten_after_a_year(world):
     world.clock.later(days=300)
     world.discover("paella")
     world.clock.later(days=66)
-    run(world, "read-menus")
+    world.run_job("read-menus")
     assert [row["dish"] for row in searches(world)] == ["paella"]
