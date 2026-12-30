@@ -126,8 +126,9 @@ allergens rule out is dropped: "vegan" with milk.
 
 ## Tables
 
-`backend/migrations/`, applied when the API or a job starts: the first copy migrates, the others wait. Business rules are in the domain, with one exception: only the
-database can refuse the same restaurant from two processes at once.
+`backend/migrations/`, applied when the API or a job starts: the first copy migrates, the others wait. Two migrations with
+the same number are refused. Business rules are in the domain, with one exception: only the database can refuse the same
+restaurant from two processes at once.
 
 | Table | One row is |
 |---|---|
