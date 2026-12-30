@@ -10,6 +10,11 @@ from where_to_eat.domain.listing import Listing, own_site
 
 SOURCE = "overture"
 CORRECTIONS = Path(__file__).with_name("overture_corrections.csv")  # empty: Overture's is wrong, ours is not known
+MAX_PLACES = 100_000  # all of them are in memory, about 1 KB each
+
+
+class TooManyPlaces(Exception):
+    pass
 
 
 class PlaceRow(BaseModel):
@@ -28,6 +33,9 @@ def read_places(file: Path, corrections: Path = CORRECTIONS) -> list[Listing]:
     with corrections.open(encoding="utf-8", newline="") as lines:
         ours = {line["overture_id"]: line["website"] or None for line in csv.DictReader(lines)}
     with closing(sqlite3.connect(f"{file.resolve().as_uri()}?mode=ro", uri=True)) as conn:
+        [count] = conn.execute("SELECT count(*) FROM places").fetchone()
+        if count > MAX_PLACES:
+            raise TooManyPlaces(f"{file} has {count} places, the limit is {MAX_PLACES}")
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             "SELECT id, name, city, address, lat, lng, websites, hierarchy FROM places "

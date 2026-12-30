@@ -14,6 +14,7 @@ from where_to_eat.domain.history import error_name
 from where_to_eat.domain.menu_check import Outcome
 from where_to_eat.domain.restaurant import (
     Checking,
+    Deleted,
     Failed,
     New,
     Ready,
@@ -88,5 +89,5 @@ def _describe(checked: Checked) -> tuple[str, str]:
             return "unreachable", "the website is down, we try again next time"
         case Failed(reason=Reason.WEBSITE_GONE):
             return "gone", "the website does not exist any more"
-        case New() | Checking() | Failed():
+        case New() | Checking() | Failed() | Deleted():
             raise AssertionError(f"a check can't end as {checked.restaurant.status}")

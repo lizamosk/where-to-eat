@@ -124,7 +124,7 @@ def test_check_that_died(world):
     """Its pod is gone, so nobody saves how it ended: after an hour another one checks the restaurant."""
     world.web.pages = {"/": FOOD}
     cafe = world.add()
-    world.app.restaurants.start_check(cafe, New(), Checking(world.clock()))
+    world.app.restaurants.save_status(cafe, New(), Checking(world.clock()))
     slow = world.get(cafe)
     assert world.read_menus() == NOTHING
     world.clock.later(hours=1)

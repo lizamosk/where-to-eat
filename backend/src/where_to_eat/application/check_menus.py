@@ -70,7 +70,7 @@ class CheckMenus:
     def __call__(self, restaurant_id: UUID, seen: Status) -> Checked:
         """`seen`: its status when it was chosen. StaleRestaurant: another check or an import was faster."""
         checking = start_check(seen, self._clock())
-        self._restaurants.start_check(restaurant_id, seen, checking)
+        self._restaurants.save_status(restaurant_id, seen, checking)
         # One check at a time for a website. Branches of a chain have the same menus,
         # so the second one finds the saved menu of the first and does not pay the AI again
         with self._locks.hold(self._restaurants.get(restaurant_id).website_host or str(restaurant_id)):

@@ -32,7 +32,7 @@ def run(arguments: argparse.Namespace, application: Application) -> int:
             facts["counts"] = asdict(counts)
         print(
             f"{counts.new} new, {counts.merged} merged, {counts.known} known, {counts.new_website} new website, "
-            f"{counts.removed} removed"
+            f"{counts.deleted} deleted"
         )
         return 0
     city = application.cities.find(arguments.city) if arguments.city else None

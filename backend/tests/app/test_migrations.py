@@ -6,6 +6,7 @@ from uuid import uuid4
 import psycopg
 import pytest
 from psycopg.types.json import Jsonb
+from yoyo.exceptions import MigrationConflict
 
 from tests.world import MIGRATIONS
 from where_to_eat.adapters.postgres.database import migrate, open_pool
@@ -64,6 +65,15 @@ def test_start_after_a_copy_died_while_migrating(empty, tmp_path):
     with psycopg.connect(empty) as conn:
         conn.execute("INSERT INTO yoyo_lock (locked, ctime, pid) VALUES (1, now(), 1)")
     assert migrate(empty, MIGRATIONS)
+
+
+def test_two_migrations_with_the_same_number(empty, tmp_path):
+    (tmp_path / "0001.first.sql").write_text("CREATE TABLE first ()")
+    (tmp_path / "0001.second.sql").write_text("CREATE TABLE second ()")
+    with pytest.raises(MigrationConflict, match="0001"):
+        migrate(empty, tmp_path)
+    with psycopg.connect(empty) as conn:
+        assert conn.execute("SELECT to_regclass('first'), to_regclass('second')").fetchone() == (None, None)
 
 
 def test_old_rows_can_be_loaded(empty, tmp_path):

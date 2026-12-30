@@ -98,6 +98,7 @@ none, and nothing raises an alert.
 | `checking` | A check is running | After an hour: its process has died |
 | `ready` | It has a menu | After 90 days, or when `READER_VERSION` is raised |
 | `failed` | The last check found no menu. `state_reason` says why | It depends on the reason |
+| `deleted` | No source lists it any more, `state_reason` is `not_listed` | When it is listed again: then it is `new` |
 
 | Reason | Meaning | Checked again |
 |---|---|---|
@@ -107,7 +108,7 @@ none, and nothing raises an alert.
 | `unreachable` | No answer or a server error | Next time |
 | `error` | Our error, or the AI's | Next time |
 
-The state says nothing about the dishes: those we have stay in the search until a new menu replaces them.
+Only `deleted` hides the dishes. In any other state those we have stay in the search until a new menu replaces them.
 
 Raise `READER_VERSION` after changing the model or its instructions: every menu is read again, which costs money. Raise
 `FINDER_VERSION` after changing how we find menus: only places without a menu, or with a tiny one, are checked again.
@@ -126,14 +127,15 @@ allergens rule out is dropped: "vegan" with milk.
 
 ## Tables
 
-`backend/migrations/`, applied when the API or a job starts: the first copy migrates, the others wait. Business rules are in the domain, with one exception: only the
-database can refuse the same restaurant from two processes at once.
+`backend/migrations/`, applied when the API or a job starts: the first copy migrates, the others wait. Two migrations with
+the same number are refused. Business rules are in the domain, with one exception: only the database can refuse the same
+restaurant from two processes at once.
 
 | Table | One row is |
 |---|---|
 | `cities` | One of 114 European cities, from GeoNames |
 | `restaurants` | Name, address, coordinates, website, state and its reason. The same name twice within 100 meters is refused |
-| `listings` | A restaurant's ID and kind of place in a source, such as Overture. It can be in several, or twice in one |
+| `listings` | A restaurant's ID and kind of place in a source, such as Overture, as of its last import. It can be in several, or twice in one |
 | `menus` | A menu: address, hash of the page, version of the reader |
 | `dishes` | A dish: English and original name, ingredients, allergens, diets, price |
 | `pages_without_menu` | A page that the AI has read and that is not a menu, so we don't pay twice |
@@ -143,12 +145,15 @@ database can refuse the same restaurant from two processes at once.
 ## Where restaurants come from
 
 `download-overture` saves restaurants, cafes and bars of Valencia from Overture Maps, only with a confidence above 0.95.
-`import-overture` copies them, and removes those that are gone and that nobody checked. Bars without a website, betting
-shops and other towns are left out. Our corrections of wrong websites are in `overture_corrections.csv`, and they win.
+`import-overture` copies them. Bars without a website, betting shops and other towns are left out. Our corrections of
+wrong websites are in `overture_corrections.csv`, and they win.
 
 Overture is the only source now, but only its adapter and jobs know it. Another source needs an adapter that makes
-`Listing`s, and a job. The same name within 100 meters is the same restaurant, and one is removed only when no source has
-it. Still to decide with the second source: whose website wins when they disagree.
+`Listing`s, and a job. The same name within 100 meters is the same restaurant. Still to decide with the second source:
+whose website wins when they disagree.
+
+A `deleted` restaurant keeps its row and menus: a place near the confidence limit can come back, and then unchanged pages
+cost no AI. An import without more than half of the restaurants that its source had is refused before it changes anything.
 
 A restaurant without a website has no menu: we don't search the web for it.
 
@@ -156,6 +161,7 @@ A restaurant without a website has no menu: we don't search the web for it.
 
 - Links come from the internet, so an address in a private network is never opened, also after a redirect.
 - Files up to 30 MB, 8 files per page and 20 pictures per menu.
+- An import has up to 100,000 places, because all of them are in memory.
 - The spending limit is the one of the key at OpenRouter. When it is used, jobs stop and searches answer 429.
 
 ## Website

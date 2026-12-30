@@ -20,6 +20,10 @@ class InvalidRestaurant(Exception):
     pass
 
 
+class TooManyDeleted(Exception):
+    pass
+
+
 class Problem(Enum):
     NO_DOMAIN = auto()
     BLOCKED = auto()
@@ -59,11 +63,27 @@ class Failed:
     no_domain_since: datetime | None = None
 
 
-type Status = New | Checking | Ready | Failed
+@dataclass(frozen=True, slots=True)
+class Deleted:
+    """No source lists it any more."""
+
+
+type Status = New | Checking | Ready | Failed | Deleted
 
 
 def start_check(before: Status, now: datetime) -> Checking:
     return Checking(now, before.no_domain_since if isinstance(before, Checking | Failed) else None)
+
+
+def after_import(status: Status, *, is_listed: bool) -> Status:
+    if not is_listed:
+        return Deleted()
+    return New() if isinstance(status, Deleted) else status
+
+
+def refuse_mass_deletion(before: Set[UUID], after: Set[UUID]) -> None:
+    if len(gone := before - after) > len(before) / 2:
+        raise TooManyDeleted(f"{len(gone)} of {len(before)} restaurants are gone: the source must be incomplete")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -161,7 +181,7 @@ class Summary:
     @property
     def waiting_since(self) -> datetime:
         match self.status:
-            case New():
+            case New() | Deleted():
                 return datetime.min.replace(tzinfo=UTC)
             case Checking(since) | Ready(since) | Failed(since):
                 return since
@@ -171,6 +191,8 @@ class Summary:
         if not self.dish_count and not worth_reading:
             return False
         match self.status:
+            case Deleted():
+                return False
             case New() | Failed(reason=Reason.ERROR | Reason.UNREACHABLE):
                 return True
             case Checking(started_at):

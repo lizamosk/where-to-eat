@@ -1,4 +1,4 @@
--- depends: 0003.domain-model
+-- depends: 0004.restaurant-state
 
 CREATE TABLE searches (
     id         uuid PRIMARY KEY DEFAULT uuidv7(),

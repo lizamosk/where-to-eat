@@ -39,7 +39,7 @@ def test_command_line(world):
     assert result.returncode == 1 and "AI_API_KEY must be set" in result.stderr
     world.import_places(("Cafe A", 39.4))
     result = run("import-overture", str(world.folder / "overture.db"), DATABASE_URL=world.database)
-    assert result.stdout == "0 new, 0 merged, 1 known, 0 new website, 0 removed\n", result.stderr
+    assert result.stdout == "0 new, 0 merged, 1 known, 0 new website, 0 deleted\n", result.stderr
 
 
 def test_failures_have_an_exit_code(world):
