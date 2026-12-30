@@ -8,7 +8,7 @@ CREATE TABLE menu_checks (  -- the last one of a restaurant. No row: its website
     state         text NOT NULL,         -- 'running', 'found' or 'failed'
     reason        text,                  -- why it failed: 'no_menu', 'unreachable'...
     started_at    timestamptz NOT NULL,
-    attributes    jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(attributes) = 'object'),
+    attributes    jsonb NOT NULL,
     created_at    timestamptz NOT NULL DEFAULT now(),
     updated_at    timestamptz NOT NULL DEFAULT now()
 );
@@ -32,5 +32,5 @@ WHERE state IN ('ready', 'failed')
 
 ALTER TABLE restaurants
     ALTER COLUMN state SET DEFAULT 'active',
-    ADD COLUMN version integer NOT NULL DEFAULT 1;  -- of two savers of the same version, the second one is refused
+    ADD COLUMN version integer NOT NULL DEFAULT 1;
 UPDATE restaurants SET state = 'active' WHERE state <> 'deleted';

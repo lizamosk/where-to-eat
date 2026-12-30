@@ -92,6 +92,10 @@ class World:
         rows = self.sql("SELECT coalesce(reason, state) AS result FROM menu_checks WHERE restaurant_id = %s", key)
         return rows[0]["result"] if rows else None
 
+    def waiting(self):
+        """How many wait for a lock in the database."""
+        return self.sql("SELECT count(*) AS n FROM pg_locks WHERE NOT granted")[0]["n"]
+
     def dishes(self, key):
         return [dish.name for menu in self.get(key).menus for dish in menu.dishes]
 

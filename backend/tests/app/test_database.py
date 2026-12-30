@@ -6,6 +6,7 @@ import pytest
 from psycopg.errors import CheckViolation, NotNullViolation
 
 from tests.domain.test_menu import menu_of
+from tests.fakes import until
 from where_to_eat.adapters.postgres.restaurants import DuplicateRestaurant, StaleRestaurant
 from where_to_eat.domain.names import letters
 from where_to_eat.domain.restaurant import Reason
@@ -107,29 +108,28 @@ def test_two_saves_at_the_same_moment(world):
     with ThreadPoolExecutor(1) as pool, psycopg.connect(world.database) as other:
         other.execute("UPDATE restaurants SET version = version + 1 WHERE id = %s", [cafe])
         ours = pool.submit(world.app.restaurants.save, world.get(cafe).start_check(world.clock()))
-        with pytest.raises(TimeoutError):
-            ours.result(timeout=0.5)
+        until(lambda: world.waiting() == 1)
         other.commit()
         with pytest.raises(StaleRestaurant):
             ours.result()
 
 
 def test_a_check_that_ends_while_the_restaurant_is_loaded(world):
-    """What was loaded is a mix of before and after, so it can't be saved."""
-    cafe = world.add_with_menu("Cafe A", "Soup")
-    before = world.get(cafe)
+    cafe = world.add()
     with ThreadPoolExecutor(1) as pool, psycopg.connect(world.database) as other:
-        other.execute("LOCK TABLE menus")
+        other.execute("LOCK TABLE pages_without_menu")
         loading = pool.submit(world.get, cafe)
-        with pytest.raises(TimeoutError):
-            loading.result(timeout=0.5)
+        until(lambda: world.waiting() == 1)
         other.execute("UPDATE restaurants SET version = version + 1 WHERE id = %s", [cafe])
-        other.execute("UPDATE menus SET url = 'https://a.example/new'")
+        other.execute(
+            "INSERT INTO menu_checks (restaurant_id, state, started_at, attributes) "
+            "VALUES (%s, 'found', now(), '{\"finder_version\": 1}')",
+            [cafe],
+        )
         other.commit()
-        mixed = loading.result()
-    assert (mixed.version, mixed.menus[0].url) == (before.version, "https://a.example/new")
+        loaded = loading.result()
     with pytest.raises(StaleRestaurant):
-        world.app.restaurants.save(mixed.change_website("https://b.example/"))
+        world.app.restaurants.save(loaded.change_website("https://b.example/"))
 
 
 def test_refused_save_changes_nothing(world):

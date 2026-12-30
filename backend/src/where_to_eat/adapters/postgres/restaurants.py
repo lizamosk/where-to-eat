@@ -83,20 +83,6 @@ class CheckRow:
                 raise CorruptRow(f"{self}")
 
 
-@dataclass(frozen=True, slots=True)
-class RestaurantRow:
-    id: UUID
-    name: str
-    address: dict[str, str | None] | None
-    lat: float
-    lng: float
-    website: str | None
-    version: int
-    city_id: UUID
-    city_name: str
-    country: str
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MenuDishRow(DishRow):
     url: str
@@ -112,32 +98,30 @@ class Restaurants:
 
     def get(self, restaurant_id: UUID) -> Restaurant:
         with self._pool.connection() as conn:
-            row = (
-                conn.cursor(row_factory=class_row(RestaurantRow))
-                .execute(
-                    "SELECT r.id, r.name, address, lat, lng, website, version, city_id, c.name AS city_name, country "
-                    "FROM restaurants r JOIN cities c ON c.id = city_id WHERE r.id = %s",
-                    [restaurant_id],
-                )
-                .fetchone()
-            )
+            row = conn.execute(
+                "SELECT r.name, address, lat, lng, website, version, city_id, c.name, country, "
+                "k.state, k.reason, k.started_at, k.attributes FROM restaurants r JOIN cities c ON c.id = city_id "
+                "LEFT JOIN menu_checks k ON k.restaurant_id = r.id WHERE r.id = %s",
+                [restaurant_id],
+            ).fetchone()
             if not row:
                 raise LookupError(f"no restaurant {restaurant_id}")
+            name, address, latitude, longitude, website, version, city_id, city, country, *check = row
             menus = [menu for menu, _ in _menus(conn, SQL("r.id = {}").format(restaurant_id))]
             pages = conn.cursor(row_factory=scalar_row).execute(
                 "SELECT page_hash FROM pages_without_menu WHERE restaurant_id = %s AND reader_version = %s",
                 [restaurant_id, READER_VERSION],
             )
             return Restaurant(
-                id=row.id,
-                name=row.name,
-                city=City(row.city_id, row.city_name, row.country),
-                location=Coordinates(row.lat, row.lng),
-                address=address_of(row.address),
-                website=row.website,
-                last_check=_last_check(conn, row.id),
+                id=restaurant_id,
+                name=name,
+                city=City(city_id, city, country),
+                location=Coordinates(latitude, longitude),
+                address=address_of(address),
+                website=website,
+                last_check=CheckRow(*check).check() if check[0] else None,
                 menus=tuple(menus),
-                version=row.version,
+                version=version,
                 pages_without_menu=frozenset(pages),
             )
 
@@ -232,7 +216,7 @@ class Restaurants:
                 name,
                 website,
                 State(state),
-                None if check[0] is None else CheckRow(*check).check(),
+                CheckRow(*check).check() if check[0] else None,
                 version,
                 dish_count,
                 has_old_reading,
@@ -273,17 +257,6 @@ def _menus(conn: Connection[TupleRow], wanted: Composable) -> list[tuple[Menu, s
         menu = Menu(menu_id, one.url, one.page_hash, dishes, one.reader_version, one.language)
         result.append((menu, one.restaurant_name))
     return result
-
-
-def _last_check(conn: Connection[TupleRow], restaurant_id: UUID) -> Check | None:
-    row = (
-        conn.cursor(row_factory=class_row(CheckRow))
-        .execute(
-            "SELECT state, reason, started_at, attributes FROM menu_checks WHERE restaurant_id = %s", [restaurant_id]
-        )
-        .fetchone()
-    )
-    return row.check() if row else None
 
 
 def _save_check(conn: Connection[TupleRow], restaurant: Restaurant) -> None:

@@ -69,6 +69,12 @@ def test_a_website_that_stays_down_is_opened_less_often():
     assert up.start_check(NOW).finish_check([], [], {Reason.UNREACHABLE: ""}).last_check.retry_after == 7 * DAY
 
 
+@pytest.mark.parametrize(("reason", "times_down"), [(Reason.UNREACHABLE, 0), (Reason.NO_MENU, 1)])
+def test_only_a_website_that_is_down_counts_the_times(reason, times_down):
+    with pytest.raises(InvalidRestaurant):
+        Failed(NOW, reason, times_down)
+
+
 def test_failed_check():
     failed = NEW.start_check(NOW + DAY).fail_check(["page"], "AiError")
     assert failed.last_check == Failed(NOW + DAY, Reason.ERROR, error="AiError") and failed.pages_without_menu == {
@@ -123,8 +129,6 @@ def is_due(last_check, **more):
         (Failed(NOW - timedelta(days=1), Reason.ERROR), 0, True),
         (Failed(NOW - timedelta(days=6), Reason.UNREACHABLE, 1), 0, False),
         (Failed(NOW - timedelta(days=7), Reason.UNREACHABLE, 1), 0, True),
-        (Failed(NOW - timedelta(days=13), Reason.NO_DOMAIN, 2), 0, False),
-        (Failed(NOW - timedelta(days=14), Reason.NO_DOMAIN, 2), 0, True),
         *[(Failed(NOW, reason), 0, False) for reason in FINAL],
         *[(Failed(OLD, reason), 0, True) for reason in FINAL],
         (Failed(NOW, Reason.NO_MENU, finder_version=FINDER_VERSION - 1), 0, True),

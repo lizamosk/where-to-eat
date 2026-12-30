@@ -9,7 +9,7 @@ from where_to_eat.domain.geography import Address, City, Coordinates
 from where_to_eat.domain.menu import FEW_DISHES, Menu
 from where_to_eat.domain.names import is_generic
 
-FINDER_VERSION = 2  # raise it after changing how we find menus: places with no menu or a tiny one are checked again
+FINDER_VERSION = 2  # raise it after changing how we find menus: failed checks and tiny menus are checked again
 CHECK_AGAIN_AFTER = timedelta(days=90)
 RETRY_ERROR_AFTER = timedelta(days=1)
 ABANDONED_AFTER = timedelta(hours=6)  # a check that is still not over: its process has died
@@ -56,7 +56,11 @@ class Failed:
     reason: Reason
     times_down: int = 0  # in a row, with this check
     finder_version: int = FINDER_VERSION
-    error: str | None = None  # what exactly went wrong
+    error: str | None = None
+
+    def __post_init__(self) -> None:
+        if (self.reason in DOWN) != (self.times_down > 0):
+            raise InvalidRestaurant(f"{self.reason}, but {self.times_down} times down")
 
     @property
     def retry_after(self) -> timedelta:
@@ -95,7 +99,7 @@ class Restaurant:
     last_check: Check | None = None  # of its present website
     menus: tuple[Menu, ...] = ()
     pages_without_menu: frozenset[str] = frozenset()  # their hashes: the AI is not paid again for them
-    version: int = 1  # a save is refused if somebody else has saved this version before
+    version: int = 1
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -150,7 +154,7 @@ class Restaurant:
 
     def correct_website(self, website: str | None) -> Restaurant:
         """The old one was of another restaurant, and so are its menus."""
-        return replace(self, website=website, last_check=None, menus=())
+        return replace(self.change_website(website), menus=())
 
     def with_name_from(self, menu_names: Iterable[str]) -> Restaurant:
         """Sources call some places just "Restaurant": take the name on a menu, if it says more."""

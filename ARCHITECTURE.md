@@ -139,11 +139,12 @@ FROM restaurants r LEFT JOIN menu_checks c ON c.restaurant_id = r.id;
 ```
 
 Raise `READER_VERSION` after changing the model or its instructions: every menu is read again, which costs money. Raise
-`FINDER_VERSION` after changing how we find menus: only places without a menu, or with a tiny one, are checked again.
+`FINDER_VERSION` after changing how we find menus: only places whose last check failed, or with a tiny menu, are checked
+again.
 
-**Several pods.** A restaurant has a `version`, and every save of it adds one. A save is refused if the version is not the one
-that was loaded: of two pods that start a check, one succeeds, and a late result never overwrites a newer change. So no row
-is locked while a website or the AI answers, and the default isolation level of Postgres, `READ COMMITTED`, is enough.
+**Several pods.** A restaurant has a `version`, and every save of it adds one, except a new `state`. A save is refused if the
+version is not the one that was loaded: of two pods that start a check, one succeeds, and a late result never overwrites a
+newer change.
 
 A check also holds a Postgres advisory lock with the name of the website. Two branches of a chain are then read one after the
 other, and the second one finds the saved menu of the first. If a pod dies, Postgres frees the lock. An import starts by

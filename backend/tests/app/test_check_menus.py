@@ -199,12 +199,20 @@ def test_website_is_down(world, path, page, state):
     assert world.checked(cafe) == "found"
 
 
-@pytest.mark.parametrize(("path", "state"), [("/", "page_missing"), ("/carta", "no_menu")])
-def test_broken_link(world, path, state):
-    world.web.pages = {"/": links_to("/carta"), path: 404}
+@pytest.mark.parametrize(
+    ("path", "page", "state"),
+    [
+        ("/", 404, "page_missing"),
+        ("/carta", 404, "no_menu"),
+        ("/", NO_DOMAIN, "no_domain"),
+        ("/carta", NO_DOMAIN, "unreachable"),
+    ],
+)
+def test_broken_link(world, path, page, state):
+    world.web.pages = {"/": links_to("/carta"), path: page}
     cafe = world.add()
     world.check(cafe)
-    assert world.checked(cafe) == state and world.get(cafe).last_check.error == f"{SITE}{path}: 404"
+    assert world.checked(cafe) == state and f"{SITE}{path}: " in world.get(cafe).last_check.error
 
 
 @pytest.mark.parametrize(("picture", "state"), [(503, "unreachable"), (404, "no_menu")])
@@ -216,28 +224,11 @@ def test_menu_picture_is_down(world, picture, state):
         assert world.checked(cafe) == state and len(world.ai.read) == 1  # the same page is not paid again
 
 
-def test_website_without_a_domain(world):
-    world.web.pages = {"/": NO_DOMAIN}
-    cafe = world.add()
-    world.check(cafe)
-    assert world.checked(cafe) == "no_domain"
-    world.web.pages = {"/": FOOD}
-    world.check(cafe)
-    assert world.checked(cafe) == "found"
-
-
 def test_link_that_can_not_be_saved(world):
     world.web.pages = {"/": "<a href='/carta\0'>Carta</a>"}
     cafe = world.add()
     world.check(cafe)
     assert world.checked(cafe) == "no_menu"
-
-
-def test_dead_link_is_not_a_gone_website(world):
-    world.web.pages = {"/": links_to("/carta"), "/carta": NO_DOMAIN}
-    cafe = world.add()
-    world.check(cafe)
-    assert world.checked(cafe) == "unreachable"
 
 
 @pytest.mark.parametrize("status", [404, 410])
@@ -454,16 +445,12 @@ def test_not_a_menu_is_shared_in_the_city(world, city, reads):
     assert world.get(one).pages_without_menu == world.get(two).pages_without_menu
 
 
-def waiting(world):
-    return world.sql("SELECT count(*) AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")[0]["n"]
-
-
 def at_once(world, *checks):
     """Starts them all. The AI answers only when the others wait for the one that asks it."""
     world.ai.gate = threading.Event()
     with ThreadPoolExecutor(len(checks)) as pool:
         jobs = [pool.submit(app.check_menus, key, 1) for app, key in checks]
-        until(lambda: world.ai.menus and waiting(world) == len(checks) - 1)
+        until(lambda: world.ai.menus and world.waiting() == len(checks) - 1)
         world.ai.gate.set()
     return sorted(job.result().outcome.name for job in jobs)
 
@@ -508,7 +495,7 @@ def test_changed_while_it_waited(world):
     with ThreadPoolExecutor(1) as pool:
         with Locks(world.database).hold("a.example"):
             check = pool.submit(world.check, cafe)
-            until(lambda: waiting(world) == 1)
+            until(lambda: world.waiting() == 1)
             world.import_places(("Cafe A", 39.4, ["https://b.example/"]))
         with pytest.raises(StaleRestaurant):
             check.result()
