@@ -19,6 +19,7 @@ class Outcome(Enum):
 class MenuFound:
     menu: Menu
     restaurant_name: str | None = None
+    is_paid: bool = False  # the AI has read it now
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +63,7 @@ class MenuCheck:
     tried_urls: frozenset[str] = frozenset()
     seen_hashes: frozenset[str] = frozenset()
     names_by_menu: Mapping[UUID, str] = field(default_factory=dict)
+    paid: frozenset[UUID] = frozenset()
 
     @classmethod
     def start(cls, restaurant: Restaurant, branch: Branch) -> MenuCheck:
@@ -115,10 +117,10 @@ class MenuCheck:
                 check = check.with_problem(Reason.UNREACHABLE, f"{page.url}: a file does not open")
         return check, new
 
-    def answer(self, menu: Menu, restaurant_name: str | None) -> Answer:
+    def answer(self, menu: Menu, restaurant_name: str | None, *, is_paid: bool = False) -> Answer:
         if is_in_foreign_money(menu.dishes, self.restaurant.city.country):
             return NotAMenu(menu.page_hash)
-        return MenuFound(menu, restaurant_name)
+        return MenuFound(menu, restaurant_name, is_paid)
 
     def learn(self, urls: Iterable[str], answers: Mapping[str, Answer]) -> MenuCheck:
         check = self
@@ -130,10 +132,13 @@ class MenuCheck:
     def _learn(self, url: str, answer: Answer) -> MenuCheck:
         group = self.group
         match answer:
-            case MenuFound(menu, name):
+            case MenuFound(menu, name, is_paid):
                 names = {**self.names_by_menu, menu.id: name} if name else self.names_by_menu
                 return replace(
-                    self, group=replace(group, menus=(*group.menus, menu), is_read=True), names_by_menu=names
+                    self,
+                    group=replace(group, menus=(*group.menus, menu), is_read=True),
+                    names_by_menu=names,
+                    paid=self.paid | {menu.id} if is_paid else self.paid,
                 )
             case NotAMenu(page_hash):
                 return replace(self, pages_without_menu=self.pages_without_menu | {page_hash})
@@ -161,6 +166,11 @@ class MenuCheck:
             return Outcome.NOTHING_READ
         old = {menu.id for menu in self.restaurant.menus}
         return Outcome.UNCHANGED if all(menu.id in old for menu in self.found) else Outcome.READ
+
+    @property
+    def repeated_menus(self) -> int:
+        """Paid but not saved, so paid again at the next check."""
+        return len(self.paid - {menu.id for menu in self.found})
 
     def finish(self) -> Restaurant:
         return self.restaurant.finish_check(self.found, self.pages_without_menu, self.problems)

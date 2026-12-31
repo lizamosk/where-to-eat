@@ -75,8 +75,15 @@ class Work:
         log.info(f"Reading menus of {len(batch)} of {len(due)} restaurants that are due: {_listed(states)}")
         with self._run_job("read-menus") as facts:
             totals = self._read_menus(batch, log.info, stop)
-            facts |= {"counts": totals.by_result, "errors": totals.by_error}
-        log.info(f"Menus: {_listed(totals.by_result)}. Errors: {_listed(totals.by_error) or 'none'}")
+            facts |= {
+                "counts": totals.by_result,
+                "errors": totals.by_error,
+                "cost_usd": str(totals.cost),
+                "repeated_menus": totals.repeated_menus,
+            }
+        log.info(
+            f"Menus: {_listed(totals.by_result)}. Errors: {_listed(totals.by_error) or 'none'}. Cost: ${totals.cost}"
+        )
         return totals.has_progress
 
 

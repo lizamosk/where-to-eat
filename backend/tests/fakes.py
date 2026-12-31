@@ -141,7 +141,7 @@ class FakeAi(httpx2.AsyncBaseTransport):
         reason = "length" if too_long else "stop"
         message = {"role": "assistant", "content": '{"dishes": [' if too_long else json.dumps(answer)}
         choice = {"index": 0, "finish_reason": reason, "native_finish_reason": reason, "message": message}
-        usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+        usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2, "cost": 0.0012}
         head = {"id": "x", "object": "chat.completion", "created": 1, "model": "fake", "provider": "Fake"}
         return httpx2.Response(200, json=head | {"choices": [choice], "usage": usage})
 

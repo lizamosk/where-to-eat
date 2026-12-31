@@ -111,6 +111,14 @@ SELECT created_at, city, dish, total_ms, attributes->>'ai_ms' AS ai_ms FROM sear
 WHERE total_ms > 3000 ORDER BY total_ms DESC LIMIT 20;
 ```
 
+What reading menus cost per day, in US dollars, and how many repeated menus were paid:
+
+```sql
+SELECT created_at::date AS day, sum((attributes->>'cost_usd')::numeric) AS cost,
+    sum((attributes->>'repeated_menus')::int) AS repeated
+FROM job_runs WHERE job = 'read-menus' GROUP BY 1 ORDER BY 1 DESC;
+```
+
 The last runs of the jobs:
 
 ```sql

@@ -49,6 +49,16 @@ def test_one_bad_restaurant_does_not_stop_the_others(world):
     assert lines[1] == "Good: 5 dishes" and totals == {"failed": 1, "read": 1}
 
 
+def test_a_page_that_always_fails_is_paid_less_often(world):
+    world.web.pages = {"/": FOOD}
+    world.ai.read_menu = lambda _: httpx2.Response(400, json={"error": {}})
+    world.add()
+    for _ in range(32):
+        world.read_menus()
+        world.clock.later(days=1)
+    assert len(world.ai.menus) == 6  # after 0, 1, 3, 7, 15 and 31 days
+
+
 @pytest.mark.parametrize(
     ("pages", "line"),
     [
@@ -76,10 +86,12 @@ def test_old_menus_are_read_again(world):
     world.add_with_menu("Broken", "Soup", at=(39.3, 0), version=0, website=None)
     world.clock.later(days=7)
     world.add_with_menu("Fresh", "Soup", at=(39.1, 0))
-    lines, totals = world.read_menus()
-    assert world.read_menus() == NOTHING
-    assert lines == ["Old version: 5 dishes", "Broken: no menu, the old dishes stay"]
-    assert totals == {"read": 1, "no_menu": 1}
+    lines = []
+    for _ in range(30):
+        lines += world.read_menus()[0]
+        assert world.read_menus() == NOTHING
+        world.clock.later(days=1)
+    assert sorted(lines) == ["Broken: no menu, the old dishes stay", "Old version: 5 dishes"]
     world.clock.later(days=90)
     lines, _ = world.read_menus()
     assert sorted(line.split(":")[0] for line in lines) == ["Broken", "Fresh", "Old version"]

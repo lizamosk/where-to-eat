@@ -4,6 +4,8 @@ import httpx2
 import psycopg
 import pytest
 
+from tests.fakes import FOOD, SITE, links_to
+
 MODEL = "mistralai/mistral-5-flash"
 
 
@@ -147,8 +149,33 @@ def test_each_run_of_a_job_is_saved(world):
     imported, read = job_runs(world)
     assert (imported["job"], read["job"]) == ("import-overture", "read-menus")
     assert imported["attributes"] == {"counts": {"new": 1, "merged": 0, "known": 0, "new_website": 0, "deleted": 0}}
-    assert read["attributes"] == {"counts": {"failed": 1}, "errors": {"AiLimitReached: ModelQuotaExceededError": 1}}
+    assert read["attributes"] == {
+        "counts": {"failed": 1},
+        "errors": {"AiLimitReached: ModelQuotaExceededError": 1},
+        "cost_usd": "0",
+        "repeated_menus": 0,
+    }
     assert read["created_at"] <= world.clock.now and read["total_ms"] > 0
+
+
+def test_what_the_menus_cost(world):
+    """A repeated menu is not saved, and a failed answer costs too: both are paid again at the next check."""
+    english = "<p>Soup 5,50</p><p>Rice 14,00</p><p>Omelette 7,00</p><p>Chicken 11,50</p><p>Custard 4,50</p>"
+    world.web.pages = {
+        "/": links_to("/carta", "/tourist-menu"),
+        "/carta": FOOD,
+        "/tourist-menu": english,
+        "/long": "<p>Long 1,00</p>",
+    }
+    read = world.ai.read_lines
+    world.ai.read_menu = lambda parts: "too long" if "Long" in parts[0] else read(parts)
+    world.add()
+    world.add("Long", website=f"{SITE}/long", at=(39.5, 0))
+    world.work()
+    world.clock.later(days=90)
+    world.work()
+    runs = [row["attributes"] for row in job_runs(world) if row["job"] == "read-menus"]
+    assert [(run["cost_usd"], run["repeated_menus"]) for run in runs] == [("0.0036", 1), ("0.0024", 1)]
 
 
 def test_an_import_that_stops_with_an_error(world):

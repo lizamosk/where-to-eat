@@ -7,7 +7,7 @@ from datetime import datetime
 from functools import partial
 from uuid import UUID, uuid7
 
-from where_to_eat.adapters.ai import Ai, AiLimitReached
+from where_to_eat.adapters.ai import Ai, AiLimitReached, MenuTooLong
 from where_to_eat.adapters.pictures import as_pictures
 from where_to_eat.adapters.postgres.locks import Locks
 from where_to_eat.adapters.postgres.restaurants import DuplicateRestaurant, Restaurants, StaleRestaurant
@@ -42,6 +42,7 @@ log = logging.getLogger(__name__)
 class Checked:
     restaurant: Restaurant
     outcome: Outcome
+    repeated_menus: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,11 +95,12 @@ class CheckRestaurant:
                 raise check.error
             done = self._restaurants.save(check.finish())
         except BaseException as error:
-            failed = restaurant.fail_check(check.pages_without_menu, error_name(error))
+            is_ai_limit = isinstance(error, AiLimitReached)
+            failed = restaurant.fail_check(check.pages_without_menu, error_name(error), is_ai_limit=is_ai_limit)
             with suppress(StaleRestaurant):
                 self._restaurants.save(failed)
             raise
-        return Checked(self._save_name(done, check), check.outcome)
+        return Checked(self._save_name(done, check), check.outcome, check.repeated_menus)
 
     def _save_name(self, restaurant: Restaurant, check: MenuCheck) -> Restaurant:
         named = check.better_named(restaurant)
@@ -235,7 +237,7 @@ class CheckRestaurant:
         if not dishes:
             return NotAMenu(page.page_hash)
         menu = Menu(page.menu_id, page.url, page.page_hash, dishes, language=reading.language_code)
-        return check.answer(menu, reading.name_on_menu)
+        return check.answer(menu, reading.name_on_menu, is_paid=True)
 
     @staticmethod
     def _explained(url: str, answer: Answer | Exception, check: MenuCheck) -> Answer:
@@ -244,6 +246,8 @@ class CheckRestaurant:
         log.warning("%s: can't read %s: %s", check.restaurant.name, url, answer)
         if isinstance(answer, WebsiteError):
             return PageUnreadable(_reason(answer, Reason.NO_MENU), str(answer))
+        if isinstance(answer, MenuTooLong):  # it will be tomorrow too
+            return PageUnreadable(Reason.NO_MENU, str(answer))
         return ReaderFailed(answer, is_ai_limit=isinstance(answer, AiLimitReached))
 
 

@@ -74,6 +74,14 @@ The website is live, and a deploy must not break it.
 - Remove or rename in two releases: first stop using it, then remove it.
 - If a change can't be compatible, say so before you write it, and write in the pull request what must be deployed together.
 
+## AI costs
+
+- **Never raise `READER_VERSION` on your own.** Every menu is then paid again, also an unchanged one. A person decides, after
+  you have shown the answers of the old and the new reader for about 50 saved menus, and what reading all of them costs.
+  It must be clearly better: collect small improvements for one raise.
+- A change of `FINDER_VERSION`, of `Candidate.hash`, or of how a page becomes text makes us pay again for some pages. Say in
+  the pull request for how many.
+
 ## Tests
 
 - Test features through the running application with a real database. Fake only the outside world, never our own code.

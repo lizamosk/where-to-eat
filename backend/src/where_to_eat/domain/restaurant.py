@@ -11,9 +11,9 @@ from where_to_eat.domain.names import is_generic
 
 FINDER_VERSION = 3  # raise it after changing how we find menus: failed checks and tiny menus are checked again
 CHECK_AGAIN_AFTER = timedelta(days=90)
-RETRY_ERROR_AFTER = timedelta(days=1)
 ABANDONED_AFTER = timedelta(hours=6)  # a check that is still not over: its process has died
 READ_OLD_AGAIN_AFTER = timedelta(days=7)  # not at once: a menu that can't be read again stays old
+READ_OLD_AGAIN_IN = 30  # days. Each restaurant has its own one, so a bad READER_VERSION is noticed before all is paid
 
 
 class InvalidRestaurant(Exception):
@@ -42,6 +42,7 @@ DOWN = (Reason.NO_DOMAIN, Reason.UNREACHABLE)
 class Running:
     started_at: datetime
     times_down: int = 0  # in a row, before this check
+    times_failed: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,15 +58,18 @@ class Failed:
     times_down: int = 0  # in a row, with this check
     finder_version: int = FINDER_VERSION
     error: str | None = None
+    times_failed: int = 0  # the same for our errors and the AI's
 
     def __post_init__(self) -> None:
         if (self.reason in DOWN) != (self.times_down > 0):
             raise InvalidRestaurant(f"{self.reason}, but {self.times_down} times down")
+        if self.reason is not Reason.ERROR and self.times_failed:
+            raise InvalidRestaurant(f"{self.reason}, but {self.times_failed} times failed")
 
     @property
     def retry_after(self) -> timedelta:
         if self.reason is Reason.ERROR:
-            return RETRY_ERROR_AFTER
+            return timedelta(days=min(2 ** max(self.times_failed - 1, 0), CHECK_AGAIN_AFTER.days))
         if self.reason in DOWN:
             return timedelta(days=min(7 * 2 ** (self.times_down - 1), CHECK_AGAIN_AFTER.days))
         return CHECK_AGAIN_AFTER
@@ -124,7 +128,10 @@ class Restaurant:
 
     def start_check(self, now: datetime) -> Restaurant:
         before = self.last_check
-        return replace(self, last_check=Running(now, before.times_down if isinstance(before, Running | Failed) else 0))
+        running = Running(now)
+        if isinstance(before, Running | Failed):
+            running = Running(now, before.times_down, before.times_failed)
+        return replace(self, last_check=running)
 
     @property
     def _running(self) -> Running:
@@ -144,8 +151,10 @@ class Restaurant:
             last_check=Found(self._running.started_at) if found else _without_menu(self._running, problems),
         )
 
-    def fail_check(self, pages_without_menu: Iterable[str], error: str) -> Restaurant:
-        failed = Failed(self._running.started_at, Reason.ERROR, error=error)
+    def fail_check(self, pages_without_menu: Iterable[str], error: str, *, is_ai_limit: bool = False) -> Restaurant:
+        """The AI limit says nothing about this restaurant, so it does not count."""
+        times_failed = 0 if is_ai_limit else self._running.times_failed + 1
+        failed = Failed(self._running.started_at, Reason.ERROR, error=error, times_failed=times_failed)
         return replace(self, last_check=failed, pages_without_menu=frozenset(pages_without_menu))
 
     def change_website(self, website: str | None) -> Restaurant:
@@ -196,9 +205,12 @@ class Summary:
                 return now - started_at >= ABANDONED_AFTER
             case Found(started_at, finder_version):
                 better_way = finder_version < FINDER_VERSION and self.dish_count < FEW_DISHES
-                wait = READ_OLD_AGAIN_AFTER if self.has_old_reading else CHECK_AGAIN_AFTER
+                wait = READ_OLD_AGAIN_AFTER if self._reads_old_again(now) else CHECK_AGAIN_AFTER
                 return better_way or now - started_at >= wait
             case Failed(started_at, reason, finder_version=finder_version) as failed:
-                is_old_unread = self.has_old_reading and reason is Reason.NO_MENU
+                is_old_unread = self._reads_old_again(now) and reason is Reason.NO_MENU
                 wait = READ_OLD_AGAIN_AFTER if is_old_unread else failed.retry_after
                 return finder_version < FINDER_VERSION or now - started_at >= wait
+
+    def _reads_old_again(self, now: datetime) -> bool:
+        return self.has_old_reading and self.id.int % READ_OLD_AGAIN_IN == now.toordinal() % READ_OLD_AGAIN_IN

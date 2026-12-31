@@ -1,6 +1,6 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from uuid import uuid7
+from uuid import UUID, uuid7
 
 import pytest
 
@@ -77,9 +77,25 @@ def test_only_a_website_that_is_down_counts_the_times(reason, times_down):
 
 def test_failed_check():
     failed = NEW.start_check(NOW + DAY).fail_check(["page"], "AiError")
-    assert failed.last_check == Failed(NOW + DAY, Reason.ERROR, error="AiError") and failed.pages_without_menu == {
-        "page"
-    }
+    assert failed.last_check == Failed(NOW + DAY, Reason.ERROR, error="AiError", times_failed=1)
+    assert failed.pages_without_menu == {"page"}
+
+
+def test_a_check_that_always_fails_is_tried_less_often():
+    cafe, waits = NEW, []
+    for _ in range(9):
+        cafe = cafe.start_check(NOW).fail_check([], "AiError")
+        waits.append(cafe.last_check.retry_after.days)
+    assert waits == [1, 2, 4, 8, 16, 32, 64, 90, 90]
+    limited = cafe.start_check(NOW).fail_check([], "AiLimitReached", is_ai_limit=True)
+    assert limited.last_check.retry_after == DAY  # not the fault of this restaurant
+    worked = cafe.start_check(NOW).finish_check([], [], {})
+    assert worked.start_check(NOW).fail_check([], "AiError").last_check.retry_after == DAY
+
+
+def test_only_an_error_counts_the_failures():
+    with pytest.raises(InvalidRestaurant):
+        Failed(NOW, Reason.NO_MENU, times_failed=1)
 
 
 @pytest.mark.parametrize("end", [lambda it: it.finish_check([], [], {}), lambda it: it.fail_check([], "")])
@@ -115,7 +131,7 @@ def is_due(last_check, **more):
         "dish_count": 0,
         "has_old_reading": False,
     }
-    return Summary(id=uuid7(), name="Cafe", last_check=last_check, **known | more).is_due(NOW)
+    return Summary(name="Cafe", last_check=last_check, **{"id": uuid7()} | known | more).is_due(NOW)
 
 
 @pytest.mark.parametrize(
@@ -145,8 +161,18 @@ def test_when_to_check(last_check, dish_count, expected):
 
 
 def test_old_reading_is_due():
-    old = {"website": None, "dish_count": 9, "has_old_reading": True}
+    old = {"id": UUID(int=NOW.toordinal()), "website": None, "dish_count": 9, "has_old_reading": True}
     assert is_due(Found(NOW - timedelta(days=7)), **old)
     assert not is_due(Found(NOW - timedelta(days=6)), **old)
     assert is_due(Failed(NOW - timedelta(days=7), Reason.NO_MENU), **old)
     assert not is_due(Failed(NOW - timedelta(days=7), Reason.BLOCKED), **old)
+
+
+def test_old_readings_are_spread_over_30_days():
+    """Or a new READER_VERSION is paid for all menus at once, also if it is a mistake."""
+    menus = [
+        Summary(UUID(int=number), "Cafe", None, State.ACTIVE, Found(NOW - 7 * DAY), 1, 9, has_old_reading=True)
+        for number in range(300)
+    ]
+    days = [{menu.id for menu in menus if menu.is_due(NOW + number * DAY)} for number in range(30)]
+    assert {len(day) for day in days} == {10} and len(set().union(*days)) == 300

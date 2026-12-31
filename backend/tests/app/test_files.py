@@ -4,7 +4,6 @@ import pypdfium2
 import pytest
 from PIL import Image
 
-from where_to_eat.adapters.ai import AiError
 from where_to_eat.adapters.pictures import as_pictures, pdf_pages
 from where_to_eat.domain.page import File
 
@@ -121,7 +120,7 @@ def test_text_and_pictures_in_halves(world, files, text, asked):
 def test_long_menu_that_cannot_be_split(world, page, calls):
     too_long_above(world, 0)
     world.web.pages = {"/": page}
-    cafe = world.add()
-    with pytest.raises(AiError, match="too long"):
-        world.check(cafe)
-    assert world.checked(cafe) == "error" and len(world.ai.menus) == calls
+    cafe = world.add_with_menu("Cafe A", "Soup")
+    world.check(cafe)
+    assert world.checked(cafe) == "no_menu" and world.dishes(cafe) == ["Soup"]
+    assert world.get(cafe).last_check.error == "The menu is too long for the AI" and len(world.ai.menus) == calls
