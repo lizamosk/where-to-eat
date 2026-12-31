@@ -31,6 +31,8 @@ DISHES = re.compile(
     r"|productos|products)(?![a-z])",
     re.I,
 )
+CONTACT = re.compile(r"conta[ck]t|legal|aviso|ubicaci|d[oó]nde|locali[zs]|reserv|privac|restaurantes|locales", re.I)
+MAX_CONTACTS = 5
 PICTURE = (".jpg", ".jpeg", ".png", ".webp")
 GAMBLING = re.compile(
     r"\b(?:casinos?|slots?|jackpot|poker|ruleta|tragaperras|apuestas|betting|spins|gokken|togel|toto|gacor|judi|situs"
@@ -154,6 +156,16 @@ def menu_links(page: Page) -> list[str]:
         if score:
             scores[link.url] = max(score + link.url.lower().endswith(".pdf"), scores.get(link.url, 0))
     return sorted(scores, key=lambda url: (is_side_menu(url), -scores[url]))
+
+
+def contact_links(page: Page) -> list[str]:
+    """Where a website shows its phone, if not on its home page."""
+    links = [
+        link.url
+        for link in page.links
+        if CONTACT.search(f"{path_of(link.url)} {link.text}") and _domain(link.url) == _domain(page.url)
+    ]
+    return list(dict.fromkeys(links))[:MAX_CONTACTS]
 
 
 def food_links(page: Page) -> list[str]:

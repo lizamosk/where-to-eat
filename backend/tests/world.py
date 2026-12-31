@@ -115,13 +115,12 @@ class World:
         """Until nothing is due."""
         self.app.work(StopWhenIdle())
 
-    def import_places(self, *places, corrections=None, source="overture"):
-        """See FakeOverture."""
+    def import_places(self, *places, wrong=None, source="overture"):
+        """See FakeOverture. `wrong`: the wrong website by ID, None to leave the place out."""
         self.overture.places = places
         ours = self.folder / "ours.csv"
-        ours.write_text(
-            "overture_id,website,note\n" + "".join(f"{k},{v or ''},\n" for k, v in (corrections or {}).items())
-        )
+        lines = [f"{key},{website or ''},\n" for key, website in (wrong or {}).items()]
+        ours.write_text("overture_id,wrong_website,note\n" + "".join(lines))
         return self.app.import_places(source, read_places(self.overture, ours))
 
     def named(self, name):

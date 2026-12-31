@@ -10,7 +10,7 @@ lazy from overturemaps import core
 from where_to_eat.domain.geography import Address, Coordinates
 from where_to_eat.domain.listing import Listing, own_site, site_from_emails
 
-CORRECTIONS = Path(__file__).with_name("overture_corrections.csv")  # empty: Overture's is wrong, ours is not known
+CORRECTIONS = Path(__file__).with_name("overture_corrections.csv")  # no wrong website: the whole place is left out
 MIN_CONFIDENCE = 0.95
 # Any level of the hierarchy. No grocery shops and markets: they have no dishes.
 FOOD = {"food_and_drink", "food_delivery_service", "caterer", "patisserie_cake_shop"}
@@ -40,11 +40,14 @@ def read_newest(kind: str) -> Iterator[Record]:
 
 def read_places(read: ReadOverture, corrections: Path = CORRECTIONS) -> Iterator[Listing]:
     with corrections.open(encoding="utf-8", newline="") as lines:
-        websites = {line["overture_id"]: line["website"] or None for line in csv.DictReader(lines)}
+        wrong = {line["overture_id"]: line["wrong_website"] for line in csv.DictReader(lines)}
     border = _city_border(read)
     for place in read("place"):
+        wrong_website = wrong.get(place["id"])
+        if wrong_website == "":
+            continue
         if is_open_food_place(place) and border.contains(point := shapely.from_wkb(place["geometry"])):
-            yield _listing(place, Coordinates(point.y, point.x), websites)
+            yield _listing(place, Coordinates(point.y, point.x), wrong_website)
 
 
 def is_open_food_place(place: Record) -> bool:
@@ -66,18 +69,20 @@ def _city_border(read: ReadOverture) -> Any:
     raise OvertureFailed(f"No border for {CITY}: the division ID can change between releases")
 
 
-def _listing(place: Record, location: Coordinates, corrections: dict[str, str | None]) -> Listing:
-    key = place["id"]
+def _listing(place: Record, location: Coordinates, wrong_website: str | None) -> Listing:
     name = place["names"]["primary"]
     address = (place["addresses"] or [None])[0]
-    website = own_site(place["websites"] or []) or site_from_emails(name, CITY, place["emails"] or [])
+    emails = tuple(place["emails"] or [])
+    website = own_site(place["websites"] or []) or site_from_emails(name, CITY, emails)
     return Listing(
-        id=key,
+        id=place["id"],
         name=name,
         city=CITY,
         location=location,
         kinds=tuple(place["taxonomy"]["hierarchy"]),
         address=address and Address(address["freeform"], address["postcode"], address["locality"], address["country"]),
-        website=corrections.get(key, website),
-        is_corrected=key in corrections,
+        website=None if website == wrong_website else website,
+        wrong_website=wrong_website,
+        phones=tuple(place["phones"] or []),
+        emails=emails,
     )

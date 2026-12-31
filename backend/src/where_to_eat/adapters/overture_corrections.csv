@@ -1,6 +1,99 @@
-overture_id,website,note
-be2bdeb9-9683-45fd-b512-9182aa236a42,https://fujivlc1.com/,Restaurant Fuji (Justícia 1). Overture has Navarro's
-b1c9f2c7-1f5a-4ca2-8c53-fa22a313f6d3,,Taberna El Huevo Roto. Overture has one in Austria
-be954f18-bd97-42e7-a01f-5a021a54818e,,La Pequeña Pulpería. Overture has a sign shop
-d9a4f5fa-a4c8-4823-8153-39726a86302a,,Mimar Valencia. Overture has La Alegria de la Huerta's
-348fa86c-afbc-4b08-b388-030430d7bd4f,,Restaurante Russafa. Overture has La Genuina's
+overture_id,wrong_website,note
+be2bdeb9-9683-45fd-b512-9182aa236a42,http://www.restaurantenavarro.com/,Restaurant Fuji (Justícia 1). Overture has Navarro's
+b1c9f2c7-1f5a-4ca2-8c53-fa22a313f6d3,http://www.schmankerl-werkstatt.at,Taberna El Huevo Roto. Overture has one in Austria
+be954f18-bd97-42e7-a01f-5a021a54818e,http://art-retols.com,La Pequeña Pulpería. Overture has a sign shop
+d9a4f5fa-a4c8-4823-8153-39726a86302a,https://restaurantealegriadelahuerta.es/,Mimar Valencia. Overture has La Alegria de la Huerta's
+348fa86c-afbc-4b08-b388-030430d7bd4f,https://www.restauranteslagenuina.com/,Restaurante Russafa. Overture has La Genuina's
+efce4205-7626-4e73-a8d4-cb42c589d60f,,Blue Check Support. A phishing page
+c5c4ac33-86ce-4480-acf6-6a89b354b062,,Gestoría En Casa | Gestoría Laboral Online | Alta Empleadas Del Hogar. A tax adviser
+aca69082-0469-4975-a9af-12537d535215,,Stock Logistic Transport Sl. A transport company
+df1992a4-eec7-443a-a1fb-4b9c22427767,,Gremio de panaderos y pasteleros de Valencia. An association of bakers
+fa421ee2-be9f-41b2-99c5-c5ccccd444eb,,Clínica Koa. A clinic
+54026315-92b5-4615-974e-ed8969219809,,Boutique Nespresso Aqua. A shop for coffee machines
+cdfa5d07-50b4-490d-bfd6-a4a313f5342a,,Boutique Nespresso Valencia - New Colón. A shop for coffee machines
+723faca9-a6ca-4042-b2a5-1b95c718eacd,,Willees Tavern. In Pennsylvania
+2b1f7566-f967-4c80-a63a-ba59f87ff661,,Mobalco Valencia. A kitchen furniture shop
+79bbf6cf-4bc5-4772-8a18-1291da6f774d,,Tienda Tangra. A grocery shop
+dea7c96b-5ab6-4d97-8136-147c0f00d598,,Fruteria Maria. A greengrocer
+33613f2a-81d4-4f57-b17e-bdd4a0693cda,,"Mercado de Colón. A market hall, its restaurants have their own entries"
+8e1b9d2c-901a-41ae-a339-7e86ef0a0eec,https://www.kfc.es/,"Restaurante ""La Mamma"". Overture has KFC's"
+36bf3dbe-3490-4b1d-9567-107a225495a9,http://vinuesa-hnos-restaurante.webnode.es/,"Mila Restaurante Argentino. Overture has that of Vinuesa Hnos, closed for good"
+b85828d7-9b6f-45fd-9874-d40d8644343a,http://www.brothersbar.com,BAR Las Palmeras. Overture has a chain in the USA
+0b85612d-20f3-40a3-b0b1-a772569d8698,https://barcassalla.es/,Bar Castilla. Overture has Bar Cassalla's
+8e2dfb78-fd27-446c-b0e6-579357d0c695,http://transitobar.es,Bar Tano. Overture has Tránsito Bar's
+22da51d3-ef3a-4832-acd3-838f999744d9,http://hotmail.es/,El MOSS Taberna. Overture has Hotmail's
+1f418610-67e9-424f-81fc-c4ba5c23cde8,http://www.burgerbeer.es,Bodega Ruzafa. Overture has the lost domain of Burger Beer
+9de0a8e1-7f31-4209-95df-a9f2426fb992,https://mascotasssm.blogspot.com,JUU NI. Overture has a spam blog
+8c0e772b-6830-4e5b-8427-29ab3a4f806c,https://restaurantesybaressm.blogspot.com,Piko's Bar. Overture has a spam blog
+1486ea5f-a1e0-4d9e-9734-be618f96a61f,https://restaurantesybaressm.blogspot.com,Blanquita Bar. Overture has a spam blog
+1690a9e7-c6eb-47de-a4d2-26e15e63fbce,https://restaurantesybaressm.blogspot.com,Tapis Restaurante. Overture has a spam blog
+cd48bdf6-252a-4ea8-8e9a-1ef57df34993,https://restaurantesybaressm.blogspot.com,Bar Pasaje. Overture has a spam blog
+ede14c6b-4086-468a-966a-1924f22b6c7b,http://toprestaurantesm.blogspot.com,CervecerÍA Al Final De La Palmera.. Overture has a spam blog
+2009234f-c6e3-4a87-92d5-6f63a0afe784,http://www.cincojotas.com,Q Tomas. Overture has a ham brand
+fdb43539-7d6e-4618-b907-82c29c0ebb64,https://www.restaurante-riff.com/,Restaurante sake. Overture has Riff's
+a6bfd694-4445-481c-9747-05e87a4c745b,http://www.lesarts.com/,El Abrazo de la China. Overture has the opera house
+2a11b956-1455-46a8-9802-78ebbc2531f0,http://www.tropicalisima104.com,Tropicalissima. Overture has a radio station
+b1e75dcb-6393-4cf7-9a53-e8d30ee5247e,http://www.lugajo.com/,Piqueo’s bar. Overture has an online shop
+b2d66606-37db-4d2a-abfc-7df0eee796f6,https://www.seo4pymes.com/,Restaurante Manú. Overture has a marketing agency
+138498dc-4b1c-494e-9f83-af8fc5961a96,http://www.herfust.es,Pastelería Conchin. Overture has a carpenter
+d894ebe6-4789-465e-b45c-898d48562a12,http://www.holastays.com/,La Nave. Overture has holiday flats
+3c77b8c2-b938-4f4b-8eba-e49b4ba7bab6,https://www.rodilla.es/,Jamaica. Overture has Rodilla's
+5a0b59bd-7fd7-4e69-9732-c5465a13e96b,https://www.latabernavalencia.es/,La Taberna. Overture has a blog about food
+076f419b-d942-471f-8473-239634e57058,http://www.distritoae.com,Bar Ayora. Overture has a driving school
+07090a92-e79c-418a-b5a7-b563239e312d,http://www.nascapers.es/,Campoamor. Overture has an aquarium shop
+1b90bf1d-8303-4fb9-98e3-9ec4a673acf8,http://www.colegioalemansevilla.com,Restaurante Meson Las Espigas. Overture has a school in Seville
+f746d1ef-71bb-475d-8f89-1fa5d9c7d9ff,http://www.colegioalemansevilla.com,Restaurante Meson Las Espigas. Overture has a school in Seville
+3142438e-c342-4460-83e6-17ce807c4bbd,http://www.selvi.es,Pasteleria Selvi. Overture has a security researcher
+c9de5af3-e65d-45a3-8b87-39c4251e4e2c,http://tsukinousaginazuka.hamazo.tv,Casa Gallega. Overture has a Japanese blog
+94d2b0a7-49a9-44d7-a864-d30d81835d4e,http://podologovalencia.pro,Bar Bilbao. Overture has a podiatrist
+80021371-9c56-4cee-8632-2a8af5b8a521,http://www.inmobiliariaszamora.es,Medieval. Overture has an estate agent
+f3d0f16c-bed3-41d0-b9f6-a7fa16e002da,http://www.elalbero.es/,Taberna El Albero. Overture has a riding shop
+e2318753-7d45-4d75-a4a5-ee208e4b583b,https://www.valenciablog.com/kiosco-la-pergola-el-mejor-bocadillo-de-valencia/,Quiosco La Pérgola. Overture has a blog about Valencia
+e4017348-d1af-41b8-8711-b4ad4c3735d6,http://www.salirenvalencia.com/,Unic Daily Goodness. Overture has a city guide
+dac92b00-d27c-4f53-84ca-c036d752f52a,https://arrocerialavalenciana.com/,Saona Martínez Cubells. Overture has a lost domain
+c46ebeee-a8ee-4c8c-8950-af5848de8d8c,https://lnk.bio/espitchupitosvlc,Espit Chupitos VLC. Overture has a page that leads to an example menu
+bd3ef9bd-e2d3-41e7-bbaf-3db3aeec82be,https://www.grupomikkonos.com/mikkonos-beach-club/,Mikkonos Beach Club. Overture has a page that is gone
+c2cb267c-aaf1-48fb-8536-ba30f085c655,https://www.villagodio.com/,Asador Villagodio. Overture has a domain that is gone
+6bbc4964-7421-4818-83a6-5a33d04119ce,http://www.varsoviagijon.es/,Varsovia Valencia. Overture has a domain that is gone
+d5303582-7849-48c4-a86f-c00cc46ee04b,https://elrinconderoberto.makro.bar/,El Rincón De Roberto. Overture has a page that is gone
+1582cd8e-092b-441c-b239-1585682e4d7a,http://castillameson.wix.com/castillameson,Mesón Castilla. Overture has a page that is gone
+e35239a5-7bf3-45fd-8e3f-ee072d573705,https://rimini.watson.rest,Antica Pizzeria Rimini. Overture has a domain that is gone
+bd1a151b-062c-49e2-8890-3412a5781f96,http://quemecuencas.es/,Nuevo Cuenca. Overture has a domain that is gone
+209bb420-9af8-43ad-8838-d376c0a609dc,http://lafundadoracafeteria.com/,La Fundadora. Overture has a domain that is gone
+54c27f7e-dce6-4422-a216-d475037ee37f,http://casafionasushibar.com/,Sushi Yoki. Overture has a page that is gone
+921f1b92-608c-4794-8103-3ce133791460,http://www.dulcesmartin.es/,Dulces Martín. Overture has a domain that is gone
+84e61d86-d0ef-4dc1-808c-39a7ff9e6cc2,http://www.cytrusruzafa.es/,Cytrus Ruzafa. Overture has a domain that is gone
+f21e055d-6fd4-4860-bce6-65a1649bd4ac,http://www.palaciodelabellota.es/,Palacio de la Bellota. Overture has a domain that is gone
+10f5a7b8-8c24-4220-8e83-d3117284c096,http://www.restauranteaoyama.es,Aoyama. Overture has a domain that is gone
+39cac8ed-fdd2-4a2d-9f96-ee702aaeba8b,http://eltempletapasyburguer.es/,El Temple Restaurant. Overture has a domain that is gone
+3aa4fcc4-0757-4541-931f-2664916f0043,http://www.lasadelitas.net,Las Adelitas. Overture has a domain that is gone
+41828da0-8cae-4eca-9900-ba6d2f04b68d,http://ostrabar.es/,Ostrabar Valencia. Overture has a domain that is gone
+040b1c91-7943-48df-8338-2b4a8eb62072,http://www.grillogrillbar.com,Grillo Grill Bar. Overture has a domain that is gone
+c857c5ae-1238-4154-9b22-107d927a3dc7,http://www.restaurantezen.es,Restaurante ZEN. Overture has a domain that is gone
+d05faadb-9daa-4c7d-9d89-491dc3e5b444,http://www.casanuria.es/,Nuria Brasserie. Overture has a domain that is gone
+8d5706c5-cff7-4aa2-9258-a53c7ec0ba18,http://www.casanuria.es/,Nuria Brasserie. Overture has a domain that is gone
+7a75d503-62c8-4ac5-b2c9-f13c8e9c00ac,http://www.deliciaselpaisa.es/,Delicias El Paisa. Overture has a domain that is gone
+2d2056a8-6cdf-40db-8297-650082304ac5,http://pizzerialafantastica.com/,Pizzería La Fantástica. Overture has a domain that is gone
+1c828a34-3a9e-4d03-9521-64623faf3e14,http://www.pizzeriapalleter33.com/,Pizzeria Palleter 33. Overture has a domain that is gone
+45dd70de-040d-4528-9844-284e734be46f,https://www.botifarra.es/,La Botifarra. Overture has a domain that is gone
+7445cef0-157f-417f-b488-818115e81f04,http://asadora.rest/,AsaDora. Overture has a domain that is gone
+db39974b-2f05-44a4-970c-b1d884b59b4c,http://www.xanglotrestaurant.es/,Xanglot Restaurant. Overture has a domain that is gone
+3bb2ebac-8625-4460-94e8-33f395fff614,http://san-miguel-valencia-es.placestars.com/,Restaurante San Miguel. Overture has a domain that is gone
+9fdc1f2b-c57d-4a14-b152-790af959f275,http://www.elhaus.es/,Haus. Overture has a lost domain
+38feb923-40b2-4687-9401-1ab456eaa755,http://suizo.placestars.com/,Cafeteria Suizo. Overture has a domain that is gone
+4364eab2-7cbb-4e77-9555-1d11bfa332c4,http://restaurante.hotelelsiglo.com/,Restaurante El Siglo. Overture has a domain that is gone
+a1e6ff45-1c2f-4557-9b23-e408ac0cfee8,https://myrhotels.com/restauracion/restaurante-la-perfumeria-valencia/,Restaurante La Perfumería. Overture has a page that is gone
+89e78295-8046-4ab8-baed-904605e6058c,http://www.lapizzadelcarmenvalencia.es/,La Pizza del Carmen. Overture has a domain that is gone
+2b6b505b-7b22-45dd-a8ff-5eba3ec90249,http://barbocaterialarocaeatbi.com/,Bar Bocateria La Roca. Overture has a domain that is gone
+0986a092-66ad-463d-957c-1791f65047c9,http://navellos.com/,Restaurante Navellos. Overture has a domain that is gone
+5d8890a7-eb58-4a5c-96d7-3bd48e30ac38,http://www.restaurantemarrakechvalencia.com/,Restaurante Marrakech. Overture has a domain that is gone
+964fedc6-05f2-4d4e-9550-eb6935a8889d,https://www.grupococolinda.com/cocolinda-alameda-14,Cocolinda. Overture has a domain that is gone
+a0243d11-35bc-4fcd-a7f5-51122f9e8628,http://www.holadisfrutona.com/carta,Restaurante La Disfrutona. Overture has a page that is gone
+28fa9ce1-b7b8-4e66-af20-e142a277791d,http://www.restaurantecontrapuntolesarts.es/,Restaurant Contrapunto Les Arts. Overture has a domain that is gone
+3cf3dfd6-bf1f-4637-a688-1d553333bc4f,http://almesafood.com/,Alamesa Food. Overture has a domain that is gone
+d2d03094-29d8-4e6d-8dd7-bbb47ea4a5c6,http://bodega-los-hermanos.placestars.com,Bodega Los Hermanos. Overture has a domain that is gone
+ff5446a4-f578-4abc-8919-7f68ba842f3a,https://cafecolomer-specialtycoffee.com/,Café Colomer. Overture has a domain that is gone
+987bc3c5-ffa3-46a2-a4b0-e5fb6362a9a2,http://www.fetafoc.es,Fet A Foc. Overture has a domain that is gone
+1fd4fe20-cf60-4f2b-b98b-58b6af103ebd,https://pizzeriakm0.wixsite.com/inicio,Pizzeria Km0. Overture has a page that is gone
+aa8ad705-6241-4867-8616-1fe51cd74021,https://www.sesiondemicrosabiertos.com/microabierto.html,Kaf Café. Overture has a page that is gone
+89a98014-2fe6-4674-a8dd-936d319bf5ee,http://Www.rincondeadriana.es/,Rincon De Adriana. Overture has a domain that is gone

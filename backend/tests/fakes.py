@@ -49,7 +49,7 @@ class FakeWeb(httpx2.BaseTransport):
 
 
 class FakeOverture:
-    """Places as (name, lat) and more: websites, kind, town, status, emails. The ID is "o1", "o2"..."""
+    """Places as (name, lat) and more: websites, kind, town, status, emails, phones. The ID is "o1", "o2"..."""
 
     def __init__(self):
         self.places = []
@@ -65,7 +65,7 @@ class FakeOverture:
 
     @staticmethod
     def place(key, name, lat, *rest):
-        more = dict(zip(("websites", "kind", "town", "status", "emails"), rest, strict=False))
+        more = dict(zip(("websites", "kind", "town", "status", "emails", "phones"), rest, strict=False))
         return {
             "id": key,
             "names": {"primary": name},
@@ -74,6 +74,7 @@ class FakeOverture:
             "operating_status": more.get("status"),
             "websites": more.get("websites"),
             "emails": more.get("emails"),
+            "phones": more.get("phones"),
             "addresses": [
                 {
                     "freeform": "Overture street",
