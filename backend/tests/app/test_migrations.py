@@ -122,6 +122,8 @@ def test_old_rows_can_be_loaded(empty, tmp_path):
         conn.execute("UPDATE restaurants SET state = 'checking' WHERE id = %s", [running])
 
     migrate(empty, MIGRATIONS)
+    with psycopg.connect(empty) as conn:
+        assert conn.execute("SELECT name FROM cities WHERE state = 'active'").fetchall() == [("Valencia",)]
     pool = open_pool(empty)
     try:
         restaurants = Restaurants(pool)

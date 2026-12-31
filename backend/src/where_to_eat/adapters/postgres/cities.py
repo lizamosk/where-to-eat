@@ -8,10 +8,21 @@ class Cities:
     def __init__(self, pool: Pool) -> None:
         self._pool = pool
 
-    def all(self) -> list[City]:
+    def active(self) -> list[City]:
         with self._pool.connection() as conn:
             cursor = conn.cursor(row_factory=class_row(City))
-            return cursor.execute("SELECT id, name, country FROM cities ORDER BY name").fetchall()
+            return cursor.execute(
+                "SELECT id, name, country FROM cities WHERE state = 'active' ORDER BY name"
+            ).fetchall()
+
+    def update_states(self) -> None:
+        with self._pool.connection() as conn:
+            conn.execute(
+                "UPDATE cities c SET state = new.state, updated_at = now() FROM (SELECT id, CASE WHEN EXISTS "
+                "(SELECT 1 FROM restaurants r WHERE r.city_id = cities.id AND r.state <> 'deleted') "
+                "THEN 'active' ELSE 'inactive' END AS state FROM cities) new "
+                "WHERE new.id = c.id AND new.state <> c.state"
+            )
 
     def find(self, text: str) -> City | None:
         """ "malaga" or "Málaga, ES". None also if two countries have it and the text does not say which."""

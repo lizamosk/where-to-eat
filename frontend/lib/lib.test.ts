@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { loadCities } from "./api";
-import { countryName, findCity, isAvailable, VALENCIA } from "./cities";
+import { countryName, findCity, VALENCIA } from "./cities";
 import {
   type Answer,
   boldWords,
@@ -192,7 +192,6 @@ test("cities come from the API, and the page opens without it", async () => {
   expect(await loadCities()).toEqual([VALENCIA]);
   vi.stubGlobal("fetch", async () => Promise.reject(new Error("off")));
   expect(await loadCities()).toEqual([VALENCIA]);
-  expect([VALENCIA, ...cities].map(isAvailable)).toEqual([true, false]);
   expect([countryName("ES"), countryName("GB")]).toEqual(["Spain", "United Kingdom"]);
 });
 

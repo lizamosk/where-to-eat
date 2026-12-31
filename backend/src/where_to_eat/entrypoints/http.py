@@ -126,7 +126,7 @@ def create_api(application: Application) -> FastAPI:
 
     @api.get("/cities")
     def cities() -> list[CityAnswer]:
-        return [CityAnswer(name=city.name, country=city.country) for city in application.cities.all()]
+        return [CityAnswer(name=city.name, country=city.country) for city in application.cities.active()]
 
     @api.post("/discover")
     def search(wanted: SearchRequest) -> SearchResponse:

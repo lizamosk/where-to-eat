@@ -1,6 +1,6 @@
 import { type SyntheticEvent, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { type City, findCity, isAvailable, VALENCIA } from "@/lib/cities";
+import { type City, findCity, VALENCIA } from "@/lib/cities";
 import { allDishes, discover, type Query, withDistances } from "@/lib/discover";
 import { canLocate, locate, LOCATION_ANSWER, mayLocate } from "@/lib/location";
 import { readStored, type SavedSearch, saveSearch, writeStored } from "@/lib/storage";
@@ -80,8 +80,8 @@ export function useSearchForm(cities: City[], query: Query | undefined, onSubmit
   const lastCity = useStored(LAST_CITY);
   const [dish, setDish] = useState(query?.dish ?? "");
   const [pickedCity, setCity] = useState<City>();
-  const available = cities.filter(isAvailable);
-  const city = pickedCity ?? findCity(available, query?.city) ?? findCity(available, lastCity) ?? VALENCIA;
+  const defaultCity = findCity(cities, VALENCIA.name) ?? cities[0] ?? VALENCIA;
+  const city = pickedCity ?? findCity(cities, query?.city) ?? findCity(cities, lastCity) ?? defaultCity;
 
   function submit(event: SyntheticEvent) {
     event.preventDefault();
