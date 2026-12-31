@@ -95,6 +95,9 @@ class MenuCheck:
                 return MenuFound(replace(menu, url=url))
         return None
 
+    def with_paid(self, menus: Iterable[Menu]) -> MenuCheck:
+        return replace(self, paid=self.paid.union(menu.id for menu in menus))
+
     def with_problem(self, reason: Reason, error: str) -> MenuCheck:
         return replace(self, problems={reason: error, **self.problems})
 

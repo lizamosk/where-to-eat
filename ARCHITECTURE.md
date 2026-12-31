@@ -142,9 +142,9 @@ SELECT r.name, r.website, r.state, c.state AS last_check, c.reason, c.started_at
 FROM restaurants r LEFT JOIN menu_checks c ON c.restaurant_id = r.id;
 ```
 
-`READER_VERSION` is of the model and its instructions. Before you raise it, read "AI costs" in `AGENTS.md`: every menu is
-read and paid again. Each restaurant has its own day of 30 for it, so a mistake is noticed before everything is paid, and
-a rollback stops it.
+`READER_VERSION` is of the model and its instructions. Before you raise it, read "AI costs" in `AGENTS.md`. Each restaurant
+has its own day of 30 to be read again, so a mistake is noticed before everything is paid. If the worker misses that day,
+it waits for the next one. After a rollback, the menus that were already read again are paid once more.
 
 Raise `FINDER_VERSION` after changing how we find menus: only places whose last check failed, or with a tiny menu, are
 checked again, all at once.

@@ -170,8 +170,7 @@ class CheckRestaurant:
             readings = _in_threads(threads, lambda page: self._ask_ai(page, check), to_read)
         for page, answer in zip(to_read, readings, strict=True):
             answers[page.url] = answer
-        paid = {answer.menu.id for answer in readings if isinstance(answer, MenuFound)}
-        check = replace(check, paid=check.paid | paid)
+        check = check.with_paid(answer.menu for answer in readings if isinstance(answer, MenuFound))
         return check.learn(urls, {url: self._explained(url, answer, check) for url, answer in answers.items()})
 
     def _open_pages(

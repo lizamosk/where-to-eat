@@ -156,7 +156,7 @@ class Restaurant:
         )
 
     def fail_check(self, pages_without_menu: Iterable[str], error: str, *, is_ai_limit: bool = False) -> Restaurant:
-        """The AI limit says nothing about this restaurant, so it does not count."""
+        """The AI limit says nothing about this restaurant: it is tried after a day, and the count starts again."""
         times_failed = 0 if is_ai_limit else self._running.times_failed + 1
         failed = Failed(self._running.started_at, Reason.ERROR, error=error, times_failed=times_failed)
         return replace(self, last_check=failed, pages_without_menu=frozenset(pages_without_menu))

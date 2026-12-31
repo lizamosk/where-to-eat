@@ -217,7 +217,7 @@ class Ai:
             limits = UsageLimits(request_limit=6)
             return (await agent.run(prompt, model=self._model, usage=usage, usage_limits=limits)).output
         finally:
-            self.cost += usage.cost or 0
+            self.cost += usage.cost or 0  # only here, in the one thread of the loop: _ask runs in many
 
 
 def halves(prompt: Sequence[Part]) -> list[list[Part]]:

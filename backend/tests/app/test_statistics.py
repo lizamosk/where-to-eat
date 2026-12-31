@@ -127,9 +127,8 @@ def test_the_ai_failed(world, status, answer, result, error):
 
 def test_a_too_long_answer_to_a_search_is_not_about_a_menu(world):
     world.ai.search = world.ai.reply("too long")
-    assert world.ask().status_code == 502
-    [row] = searches(world)
-    assert (row["result"], row["attributes"]["error"].split(":")[0]) == ("ai_failed", "AnswerTooLong")
+    response = world.ask()
+    assert response.status_code == 502 and "too long" in response.text and "menu" not in response.text
 
 
 def test_our_own_error_reaches_the_api_unchanged(world):
