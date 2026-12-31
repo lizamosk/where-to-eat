@@ -121,7 +121,7 @@ def test_text_and_pictures_in_halves(world, files, text, asked):
 def test_long_menu_that_cannot_be_split(world, page, calls):
     too_long_above(world, 0)
     world.web.pages = {"/": page}
-    cafe = world.add()
+    cafe = world.add_with_menu("Cafe A", "Soup")
     with pytest.raises(AiError, match="too long"):
         world.check(cafe)
-    assert world.checked(cafe) == "error" and len(world.ai.menus) == calls
+    assert world.checked(cafe) == "error" and world.dishes(cafe) == ["Soup"] and len(world.ai.menus) == calls

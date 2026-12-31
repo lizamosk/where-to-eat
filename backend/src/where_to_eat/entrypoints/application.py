@@ -67,7 +67,7 @@ class Application:
 
     @cached_property
     def read_menus(self) -> ReadMenus:
-        return ReadMenus(self.restaurants, self.check_restaurant, self._clock, self._settings.max_workers)
+        return ReadMenus(self.restaurants, self.check_restaurant, self._ai, self._clock, self._settings.max_workers)
 
     @cached_property
     def work(self) -> Work:

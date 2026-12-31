@@ -2,6 +2,7 @@ import asyncio
 import threading
 from collections.abc import Sequence
 from dataclasses import replace
+from decimal import Decimal
 
 import httpx2
 from pydantic import BaseModel, Field
@@ -26,6 +27,10 @@ class AiError(Exception):
 
 
 class AiLimitReached(AiError):
+    pass
+
+
+class AnswerTooLong(AiError):
     pass
 
 
@@ -122,6 +127,7 @@ UNDERSTANDER_INSTRUCTIONS = (
 class Ai:
     def __init__(self, api_key: str, model: str, transport: httpx2.AsyncBaseTransport | None = None) -> None:
         self.model_name = model
+        self.cost = Decimal(0)  # US dollars, of all answers since the start, as OpenRouter reports it
         http = httpx2.AsyncClient(transport=transport, timeout=600) if transport else None
         self._model = OpenRouterModel(
             model,
@@ -180,8 +186,8 @@ class Ai:
     def _read(self, prompt: list[Part], splits: int = MAX_SPLITS) -> MenuAnswer:
         """A very long menu does not fit in one answer: then in halves, at most 4 parts. A failed answer costs too."""
         try:
-            return self._ask(self._menu_agent, prompt)
-        except _AnswerTooLong:
+            return self._ask(self._menu_agent, prompt, Usage())
+        except AnswerTooLong:
             parts = halves(prompt)
             if not splits or not parts:
                 raise
@@ -192,12 +198,12 @@ class Ai:
             language=two.language if one.language is None else one.language,
         )
 
-    def _ask[T](self, agent: Agent[None, T], prompt: Sequence[Part], usage: Usage | None = None) -> T:
-        run = agent.run(prompt, model=self._model, usage=usage, usage_limits=UsageLimits(request_limit=6))
+    def _ask[T](self, agent: Agent[None, T], prompt: Sequence[Part], usage: Usage) -> T:
+        run = self._run(agent, prompt, usage)
         try:
-            return asyncio.run_coroutine_threadsafe(run, self._loop).result().output
+            return asyncio.run_coroutine_threadsafe(run, self._loop).result()
         except OutputTokenLimitExceeded as error:
-            raise _AnswerTooLong("The menu is too long for the AI") from error
+            raise AnswerTooLong("The answer of the AI is too long") from error
         except ModelHTTPError as error:
             # 402: no credits. 403 is also for other things, like text that is not allowed
             if error.status_code == 402 or (error.status_code == 403 and "limit exceeded" in str(error).lower()):
@@ -206,9 +212,12 @@ class Ai:
         except AgentRunError as error:
             raise AiError(str(error) or type(error).__name__) from error
 
-
-class _AnswerTooLong(AiError):
-    pass
+    async def _run[T](self, agent: Agent[None, T], prompt: Sequence[Part], usage: Usage) -> T:
+        try:
+            limits = UsageLimits(request_limit=6)
+            return (await agent.run(prompt, model=self._model, usage=usage, usage_limits=limits)).output
+        finally:
+            self.cost += usage.cost or 0  # only here, in the one thread of the loop: _ask runs in many
 
 
 def halves(prompt: Sequence[Part]) -> list[list[Part]]:

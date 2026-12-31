@@ -96,6 +96,26 @@ def test_worker_waits_when_nothing_works(world, page, ai_error, reason):
     assert world.sql("SELECT reason, count(*) FROM menu_checks GROUP BY 1") == [{"reason": reason, "count": BATCH}]
 
 
+def test_worker_waits_when_the_ai_limit_is_used(world):
+    """Or it would go through all restaurants, and mark those with a new menu as failed."""
+    for number in range(BATCH):
+        world.add(f"Cafe {number}", website=f"{SITE}/{number}", at=(39 + number / 100, 0))
+    world.web.pages, world.ai.broken_by = {f"/{BATCH - 1}": FOOD}, "Sopa"
+    last = world.add("Last", website=f"{SITE}/last", at=(39.9, 0))
+    world.work()
+    assert world.checked(last) is None
+
+
+def test_worker_waits_when_every_answer_of_the_ai_is_too_long(world):
+    """Something is wrong with the AI: do not pay for all restaurants."""
+    for number in range(BATCH + 1):
+        world.add(f"Cafe {number}", website=f"{SITE}/{number}", at=(39 + number / 100, 0))
+    world.web.pages = {f"/{number}": f"<p>Dish {number} 1,00</p>" for number in range(BATCH + 1)}
+    world.ai.read_menu = lambda _: "too long"
+    world.work()
+    assert len(world.ai.menus) == BATCH
+
+
 def test_worker_finishes_what_it_has_started(world):
     stop = StopWhenIdle()
     read = world.ai.read_lines

@@ -58,27 +58,37 @@ class CheckRow:
     @classmethod
     def of(cls, check: Check) -> CheckRow:
         match check:
-            case Running(started_at, times_down):
-                return cls("running", None, started_at, {"times_down": times_down})
+            case Running(started_at, times_down, times_failed):
+                return cls("running", None, started_at, {"times_down": times_down, "times_failed": times_failed})
             case Found(started_at, version):
                 return cls("found", None, started_at, {"finder_version": version})
-            case Failed(started_at, reason, times_down, version, error):
-                details = {"finder_version": version, "times_down": times_down, "error": error}
+            case Failed(started_at, reason, times_down, version, error, times_failed):
+                details = {
+                    "finder_version": version,
+                    "times_down": times_down,
+                    "error": error,
+                    "times_failed": times_failed,
+                }
                 return cls("failed", reason.value, started_at, details)
 
     def check(self) -> Check:
-        match self:
-            case CheckRow("running", None, at, {"times_down": int(times_down)}):
-                return Running(at, times_down)
+        match replace(self, attributes={"times_failed": 0, **self.attributes}):  # v0.4.0 does not save it
+            case CheckRow("running", None, at, {"times_down": int(times_down), "times_failed": int(times_failed)}):
+                return Running(at, times_down, times_failed)
             case CheckRow("found", None, at, {"finder_version": int(version)}):
                 return Found(at, version)
             case CheckRow(
                 "failed",
                 str(reason),
                 at,
-                {"finder_version": int(version), "times_down": int(times_down), "error": str() | None as error},
+                {
+                    "finder_version": int(version),
+                    "times_down": int(times_down),
+                    "error": str() | None as error,
+                    "times_failed": int(times_failed),
+                },
             ):
-                return Failed(at, Reason(reason), times_down, version, error)
+                return Failed(at, Reason(reason), times_down, version, error, times_failed)
             case _:
                 raise CorruptRow(f"{self}")
 

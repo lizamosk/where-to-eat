@@ -7,7 +7,7 @@ from uuid import UUID
 from where_to_eat.domain.dish import Dish
 from where_to_eat.domain.names import letters
 
-READER_VERSION = 2  # raise it after changing the AI model or its instructions: every menu is then read again
+READER_VERSION = 2  # of the AI model and its instructions. Raised, all menus are paid again: see AGENTS.md first
 TRUST_ADDRESS_FOR = timedelta(days=1)  # or branches would copy old dishes from each other forever
 FEW_DISHES = 5  # a menu with fewer can be only a teaser: we look further
 

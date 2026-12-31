@@ -62,6 +62,7 @@ class MenuCheck:
     tried_urls: frozenset[str] = frozenset()
     seen_hashes: frozenset[str] = frozenset()
     names_by_menu: Mapping[UUID, str] = field(default_factory=dict)
+    paid: frozenset[UUID] = frozenset()  # menus that the AI has read now
 
     @classmethod
     def start(cls, restaurant: Restaurant, branch: Branch) -> MenuCheck:
@@ -93,6 +94,9 @@ class MenuCheck:
             if menu.page_hash == page_hash and menu.is_current:
                 return MenuFound(replace(menu, url=url))
         return None
+
+    def with_paid(self, menus: Iterable[Menu]) -> MenuCheck:
+        return replace(self, paid=self.paid.union(menu.id for menu in menus))
 
     def with_problem(self, reason: Reason, error: str) -> MenuCheck:
         return replace(self, problems={reason: error, **self.problems})
@@ -161,6 +165,11 @@ class MenuCheck:
             return Outcome.NOTHING_READ
         old = {menu.id for menu in self.restaurant.menus}
         return Outcome.UNCHANGED if all(menu.id in old for menu in self.found) else Outcome.READ
+
+    @property
+    def repeated_menus(self) -> int:
+        """Paid but not saved, so paid again at the next check."""
+        return len(self.paid - {menu.id for menu in self.found})
 
     def finish(self) -> Restaurant:
         return self.restaurant.finish_check(self.found, self.pages_without_menu, self.problems)

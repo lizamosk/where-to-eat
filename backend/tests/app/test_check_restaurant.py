@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx2
 import pytest
 
-from tests.fakes import FOOD, NO_DOMAIN, SITE, links_to, until
+from tests.fakes import FOOD, FOOD_IN_ENGLISH, NO_DOMAIN, SITE, links_to, until
 from where_to_eat.adapters.ai import AiError, AiLimitReached
 from where_to_eat.adapters.postgres.locks import Locks
 from where_to_eat.adapters.postgres.restaurants import StaleRestaurant
@@ -109,8 +109,7 @@ def test_page_without_dishes_is_paid_once(world):
 
 
 def test_translation_is_not_a_second_menu(world):
-    english = "<p>Soup 5,50</p><p>Rice 14,00</p><p>Omelette 7,00</p><p>Chicken 11,50</p><p>Custard 4,50</p>"
-    world.web.pages = {"/": links_to("/carta", "/tourist-menu"), "/carta": FOOD, "/tourist-menu": english}
+    world.web.pages = {"/": links_to("/carta", "/tourist-menu"), "/carta": FOOD, "/tourist-menu": FOOD_IN_ENGLISH}
     cafe = world.add()
     world.check(cafe)
     assert world.dishes(cafe) == FOOD_NAMES

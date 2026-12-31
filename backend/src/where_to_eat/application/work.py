@@ -41,7 +41,7 @@ class Work:
             for source, read in self._sources.items():
                 self._import(source, read)
             if not self._read_batch(stop) and not stop.is_set():
-                log.info("Nothing to do now, or nothing works: waiting an hour")
+                log.info("Nothing to do now, nothing works, or the AI limit is used: waiting an hour")
                 stop.wait(PAUSE)
 
     def _import(self, source: str, read: ReadSource) -> None:
@@ -75,9 +75,16 @@ class Work:
         log.info(f"Reading menus of {len(batch)} of {len(due)} restaurants that are due: {_listed(states)}")
         with self._run_job("read-menus") as facts:
             totals = self._read_menus(batch, log.info, stop)
-            facts |= {"counts": totals.by_result, "errors": totals.by_error}
-        log.info(f"Menus: {_listed(totals.by_result)}. Errors: {_listed(totals.by_error) or 'none'}")
-        return totals.has_progress
+            facts |= {
+                "counts": totals.by_result,
+                "errors": totals.by_error,
+                "cost_usd": str(totals.cost),
+                "repeated_menus": totals.repeated_menus,
+            }
+        log.info(
+            f"Menus: {_listed(totals.by_result)}. Errors: {_listed(totals.by_error) or 'none'}. Cost: ${totals.cost}"
+        )
+        return totals.can_go_on
 
 
 def _listed(counts: Counter[str]) -> str:

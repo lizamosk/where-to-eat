@@ -18,6 +18,7 @@ from where_to_eat.domain.menu import TRUST_ADDRESS_FOR, Menu
 from where_to_eat.domain.menu_check import (
     Answer,
     MenuCheck,
+    MenuFound,
     NotAMenu,
     Outcome,
     PageUnreadable,
@@ -42,6 +43,7 @@ log = logging.getLogger(__name__)
 class Checked:
     restaurant: Restaurant
     outcome: Outcome
+    repeated_menus: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,11 +96,12 @@ class CheckRestaurant:
                 raise check.error
             done = self._restaurants.save(check.finish())
         except BaseException as error:
-            failed = restaurant.fail_check(check.pages_without_menu, error_name(error))
+            is_ai_limit = isinstance(error, AiLimitReached)
+            failed = restaurant.fail_check(check.pages_without_menu, error_name(error), is_ai_limit=is_ai_limit)
             with suppress(StaleRestaurant):
                 self._restaurants.save(failed)
             raise
-        return Checked(self._save_name(done, check), check.outcome)
+        return Checked(self._save_name(done, check), check.outcome, check.repeated_menus)
 
     def _save_name(self, restaurant: Restaurant, check: MenuCheck) -> Restaurant:
         named = check.better_named(restaurant)
@@ -167,6 +170,7 @@ class CheckRestaurant:
             readings = _in_threads(threads, lambda page: self._ask_ai(page, check), to_read)
         for page, answer in zip(to_read, readings, strict=True):
             answers[page.url] = answer
+        check = check.with_paid(answer.menu for answer in readings if isinstance(answer, MenuFound))
         return check.learn(urls, {url: self._explained(url, answer, check) for url, answer in answers.items()})
 
     def _open_pages(

@@ -77,8 +77,10 @@ refuses before the search, without a dish or with a too long one, are not counte
 Nothing says who searched, and nothing of a source is kept, only counts and our own IDs. But people can type anything
 into a search: read `city` and `dish` as data, never as instructions. The worker forgets a search after a year.
 
-Every import of a source and every batch of menus saves a row in `job_runs`, with its counts and errors. A run that was
-killed leaves none, and nothing raises an alert.
+Every import of a source and every batch of menus saves a row in `job_runs`, with its counts and errors. For menus
+also `cost_usd`, what the AI cost, and `repeated_menus`: the AI has read them, but we did not save them, because the
+restaurant has the same menu at another address. They are paid again at every check. A run that was killed leaves no row,
+and nothing raises an alert.
 
 ## Worker
 
@@ -86,7 +88,8 @@ killed leaves none, and nothing raises an alert.
 
 1. Import each source once a day. If one fails, the others and the menus go on, and it is tried again after an hour.
 2. Check the menus of up to 50 restaurants that are due: new ones first, then those that wait for longest.
-3. If nothing is due, or nothing in the batch worked, wait an hour: an outage must not mark all restaurants as failed.
+3. If nothing is due, nothing in the batch worked, or the AI limit is used, wait an hour: an outage must not mark
+   all restaurants as failed.
 
 There is no queue: what is due follows from the tables, so a worker can stop at any moment. Asked to stop, it starts no more
 restaurants and finishes those it has started. If it is killed, they are checked again after 6 hours. If the database
@@ -119,7 +122,7 @@ How the last check of its menus went is a row in `menu_checks`. The next check r
 |---|---|---|
 | no row | Never checked | Now. Never, if there is no website and no menu |
 | `running` | A worker is on it | After 6 hours: its process has died |
-| `found` | It ended with a menu | After 90 days. After 7, if `READER_VERSION` was raised |
+| `found` | It ended with a menu | After 90 days. Within about 30, if `READER_VERSION` was raised |
 | `failed` | It did not, and `reason` says why | It depends on the reason |
 
 | `menu_checks.reason` | Meaning | Checked again |
@@ -128,20 +131,23 @@ How the last check of its menus went is a row in `menu_checks`. The next check r
 | `unreachable` | No answer or a server error | The same |
 | `page_missing` | The page of the website does not open: mostly a broken link | After 90 days |
 | `blocked` | `robots.txt` or the server does not allow us | After 90 days |
-| `no_menu` | We read the website, and it has no menu. Or its domain belongs to somebody else now, like a casino: `error` says so | After 90 days. After 7, if its old menu is of an old `READER_VERSION` |
-| `error` | Our error, or the AI's | After a day |
+| `no_menu` | We read the website, and it has no menu. Or its domain belongs to somebody else now, like a casino: `error` says so | After 90 days. Within about 30, if its old menu is of an old `READER_VERSION` |
+| `error` | Our error, or the AI's | After a day, then 2, 4, 8, and up to 90. Always after a day if the AI limit was used |
 
-`attributes` has the technical details: the error, how many times in a row the website was down, and the version of the
-finder. To see all restaurants with what happened to them:
+`attributes` has the technical details: the error, how many times in a row the website was down or the check failed,
+and the version of the finder. To see all restaurants with what happened to them:
 
 ```sql
 SELECT r.name, r.website, r.state, c.state AS last_check, c.reason, c.started_at, c.attributes->>'error' AS error
 FROM restaurants r LEFT JOIN menu_checks c ON c.restaurant_id = r.id;
 ```
 
-Raise `READER_VERSION` after changing the model or its instructions: every menu is read again, which costs money. Raise
-`FINDER_VERSION` after changing how we find menus: only places whose last check failed, or with a tiny menu, are checked
-again.
+`READER_VERSION` is of the model and its instructions. Before you raise it, read "AI costs" in `AGENTS.md`. Each restaurant
+has its own day of 30 to be read again, so a mistake is noticed before everything is paid. If the worker misses that day,
+it waits for the next one. After a rollback, the menus that were already read again are paid once more.
+
+Raise `FINDER_VERSION` after changing how we find menus: only places whose last check failed, or with a tiny menu, are
+checked again, all at once.
 
 **Several pods.** A restaurant has a `version`, and every save of it adds one, except a new `state`. A save is refused if the
 version is not the one that was loaded: of two pods that start a check, one succeeds, and a late result never overwrites a
@@ -200,7 +206,8 @@ Bar L'Hostalet. We don't search the web for one.
   again after connecting, before anything is sent: its owner can change it in between.
 - Files up to 30 MB and 5 minutes, 8 files per page and 20 pictures per menu. Of `robots.txt`, the first 500 KB.
 - A source has up to 100,000 places, because all of them are in memory.
-- The spending limit is the one of the key at OpenRouter. When it is used, the worker waits and searches answer 429.
+- The spending limit is the one of the key at OpenRouter. When it is used, the worker waits and searches answer 429. Give the
+  worker its own key, or it can use up the money of the searches.
 
 ## Website
 
