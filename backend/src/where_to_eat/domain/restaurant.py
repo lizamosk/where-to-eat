@@ -9,7 +9,7 @@ from where_to_eat.domain.geography import Address, City, Coordinates
 from where_to_eat.domain.menu import FEW_DISHES, Menu
 from where_to_eat.domain.names import is_generic
 
-FINDER_VERSION = 2  # raise it after changing how we find menus: failed checks and tiny menus are checked again
+FINDER_VERSION = 3  # raise it after changing how we find menus: failed checks and tiny menus are checked again
 CHECK_AGAIN_AFTER = timedelta(days=90)
 RETRY_ERROR_AFTER = timedelta(days=1)
 ABANDONED_AFTER = timedelta(hours=6)  # a check that is still not over: its process has died

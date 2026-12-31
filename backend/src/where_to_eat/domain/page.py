@@ -22,6 +22,30 @@ DRINKS = re.compile(
     r"|cervezas?|beers?|licores)(?![a-z])"
 )
 FOOD = re.compile(r"comidas?|food|platos|tapas|almuerzos?|brunch|cenas?|postres|(^|[^a-z])(y|i|and|e)([^a-z]|$)|&")
+DISH_WORDS = (
+    "platos|plats|cocina|cuina|tapas|pizzas?|paellas?|arroces|hamburguesas|bocadillos|desayunos?|brunch|comidas?|food"
+)
+# Links to dishes on sites that never say "menu"
+DISHES = re.compile(
+    rf"(?<![a-z])({DISH_WORDS}|especialidades|entrantes|raciones|pastas?|burgers|postres|pasteles|tartas|dishes"
+    r"|productos|products)(?![a-z])",
+    re.I,
+)
+PICTURE = (".jpg", ".jpeg", ".png", ".webp")
+GAMBLING = re.compile(
+    r"\b(?:casinos?|slots?|jackpot|poker|ruleta|tragaperras|apuestas|betting|spins|gokken|togel|toto|gacor|judi|situs"
+    r"|bandar|maxwin)\b|สล็อต|บาคาร่า|พนัน|หวย",
+    re.I,
+)
+RESTAURANT = re.compile(
+    rf"\b(?:{DISH_WORDS}|plato|hamburguesa|bocadillo|restaurantes?|restaurants?|men[uú]s?|carta|reserv(?:as?|ar)|chef"
+    r"|cafeter[ií]a|sushi|cervezas?|kitchen)\b",
+    re.I,
+)
+DOMAIN_FOR_SALE = re.compile(
+    r"\bdomain (?:is )?for sale|\bbid on the domain|\btraspasa este dominio|\bbusca tu dominio|\bp[aá]gina de parking",
+    re.I,
+)
 DELIVERY_SITES = re.compile(rf"(^|\.)({DELIVERY})\.[a-z.]+$")
 # In an address: /es/carta, carta-en.pdf
 LANGUAGE = re.compile(
@@ -60,6 +84,13 @@ class Page:
     text: str
     links: tuple[Link, ...] = ()
     files: tuple[FileLink, ...] = ()
+
+
+def is_taken_over(text: str) -> bool:
+    """The restaurant has lost its domain. A real site can have hidden spam, but it says more about food."""
+    gambling = len(GAMBLING.findall(text))
+    is_casino = gambling >= 10 and gambling >= 10 * len(RESTAURANT.findall(text))
+    return is_casino or bool(DOMAIN_FOR_SALE.search(text))
 
 
 def path_of(url: str) -> str:
@@ -125,6 +156,18 @@ def menu_links(page: Page) -> list[str]:
     return sorted(scores, key=lambda url: (is_side_menu(url), -scores[url]))
 
 
+def food_links(page: Page) -> list[str]:
+    """/pizzas, "Nuestros platos": for a page that is not a menu."""
+    return [
+        link.url
+        for link in page.links
+        if DISHES.search(f"{path_of(link.url)} {link.text}")
+        and _domain(link.url) == _domain(page.url)
+        and not path_of(link.url).lower().endswith(PICTURE)
+        and not is_not_a_menu_link(link.url)
+    ]
+
+
 def menu_files(page: Page) -> list[str]:
     """PDFs and pictures, names like "menu" first. Nothing if the page text already has prices."""
     if len(PRICE.findall(page.text)) >= 5:
@@ -132,8 +175,8 @@ def menu_files(page: Page) -> list[str]:
     files: dict[str, bool] = {}
     for file in page.files:
         path = urlsplit(file.url).path.lower()
-        is_file = file.is_picture or path.endswith((".pdf", ".jpg", ".jpeg", ".png", ".webp"))
-        if not is_file or "logo" in path or path.endswith((".svg", ".gif")):
+        is_file = file.is_picture or path.endswith((".pdf", *PICTURE))
+        if not is_file or "logo" in path or "/flags/" in path or path.endswith((".svg", ".gif")):
             continue
         words = f"{path.rsplit('/', 1)[-1]} {file.title}"
         if _only_drinks(words) or is_not_a_menu_link(file.url):

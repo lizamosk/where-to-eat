@@ -45,6 +45,13 @@ def test_menu_in_files(world, page, sent):
     assert world.check(cafe) == "READ"
 
 
+def test_file_of_a_page_is_read_once(world):
+    """Its name says that it is about dishes, but it is not a link to follow too."""
+    world.web.pages = {"/": "<p>Hola</p><a href='/platos.pdf'>Platos</a>", "/platos.pdf": as_file("PDF")}
+    world.check(world.add())
+    assert world.web.asked.count("/platos.pdf") == 1 and len(world.ai.menus) == 1
+
+
 def test_broken_file(world):
     world.web.pages = {"/": b"%PDF-1.4 broken"}
     cafe = world.add()

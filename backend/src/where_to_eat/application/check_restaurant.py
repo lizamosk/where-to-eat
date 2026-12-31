@@ -27,6 +27,8 @@ from where_to_eat.domain.page import (
     Candidate,
     File,
     Page,
+    food_links,
+    is_taken_over,
     menu_files,
     menu_links,
     parents,
@@ -122,7 +124,7 @@ class CheckRestaurant:
 
     def _menus_of(self, site: str, branch: Branch) -> list[list[str]]:
         url, page = self._open_site(site, branch.name)
-        if isinstance(page, File):
+        if isinstance(page, File) or is_taken_over(page.text):
             return [[url]]
         if links := branch.menus_on(page):
             return [links, [page.url]]
@@ -195,9 +197,12 @@ class CheckRestaurant:
         page = self._websites.open(url)
         if isinstance(page, File):
             return Candidate(url, files=(page,))
+        if is_taken_over(page.text):
+            raise WebsiteError(f"{url} belongs to somebody else now")
+        addresses = menu_files(page)
         files: list[File] = []
         is_incomplete = False
-        for address in menu_files(page):
+        for address in addresses:
             try:
                 file = self._websites.open(address)
             except WebsiteError as error:
@@ -206,7 +211,8 @@ class CheckRestaurant:
             else:
                 if isinstance(file, File):
                     files.append(file)
-        return Candidate(url, page.text, tuple(files), tuple(menu_links(page)), is_incomplete)
+        links = (*menu_links(page), *(link for link in food_links(page) if link not in addresses))
+        return Candidate(url, page.text, tuple(files), links, is_incomplete)
 
     def _prepare(self, page: Candidate, page_hash: str, menu_id: UUID, check: MenuCheck) -> Answer | _ToRead:
         restaurant = check.restaurant

@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime
 from functools import lru_cache
 from time import monotonic
-from urllib.parse import urljoin
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import httpcore2
 import httpx2
@@ -18,6 +18,7 @@ MAX_BYTES = 30_000_000
 MAX_RULES = 500_000
 TEMPORARY = (408, 425, 429)
 REFUSED = (401, 403, 451)
+ADDRESSES = ("href", "data-uro-original", "data-src", "data-lazy-src", "data", "src")  # the big picture first
 
 type Resolve = Callable[[str], list[str]]
 
@@ -148,23 +149,28 @@ def _bad_status(error: httpx2.HTTPStatusError) -> WebsiteError:
 
 def parse_page(html: bytes, url: str) -> Page:
     soup = BeautifulSoup(html, "html.parser")
-    links = [Link(address, a.get_text(" ")) for a in soup.find_all("a") if (address := _address(a, url, "href"))]
+    links = [
+        Link(address, tag.get_text(" ")) for tag in soup.find_all(["a", "iframe"]) if (address := _address(tag, url))
+    ]
     files = [
         FileLink(address, f"{tag.get('alt', '')} {tag.get_text(' ')}", is_picture=tag.name == "img")
         for tag in soup.find_all(["a", "img", "iframe", "embed", "object"])
-        if (address := _address(tag, url, "href", "data-src", "data-lazy-src", "data", "src"))
+        if (address := _address(tag, url))
     ]
     for tag in soup(["script", "style", "noscript", "svg"]):
         tag.decompose()
     return Page(url, "\n".join(soup.stripped_strings), tuple(links), tuple(files))
 
 
-def _address(tag: Tag, base: str, *attributes: str) -> str | None:
-    value = next((str(tag[name]) for name in attributes if tag.get(name)), None)
+def _address(tag: Tag, base: str) -> str | None:
+    value = next((str(tag[name]) for name in ADDRESSES if tag.get(name)), None)
     if value is None or "\0" in value:  # Postgres can't save it
         return None
     try:
         address = urljoin(base, value).split("#")[0]
+        parts = urlsplit(address)
+        if parts.hostname == "docs.google.com" and (shown := parse_qs(parts.query).get("url")):  # a viewer of PDFs
+            address = shown[0]
     except ValueError:
         return None
     return address if address.startswith(("https://", "http://")) else None

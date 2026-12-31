@@ -102,7 +102,8 @@ what it does and why, also when it skips an import or waits.
 2. A page we have read before costs no AI: we compare a hash of the menu part. Neither does the same menu of another branch.
 3. The AI reads the dishes from the text, or from pictures of the page. A menu too long for one answer is read in halves.
 4. Dishes and prices that are not in the page's text are removed. Pictures can't be checked this way.
-5. Fewer than 5 dishes can be a teaser: then we also follow the links on those pages, and the rest of the website.
+5. Fewer than 5 dishes can be a teaser: then we also follow the links on those pages, to menus and to dishes
+   like /pizzas, and read the rest of the website. If they have no dishes and no such links, we try one translation.
 6. If nothing works now, the old menus stay in the search until a new menu replaces them.
 
 A restaurant has one of two states:
@@ -127,7 +128,7 @@ How the last check of its menus went is a row in `menu_checks`. The next check r
 | `unreachable` | No answer or a server error | The same |
 | `page_missing` | The page of the website does not open: mostly a broken link | After 90 days |
 | `blocked` | `robots.txt` or the server does not allow us | After 90 days |
-| `no_menu` | We read the website, and it has no menu | After 90 days. After 7, if its old menu is of an old `READER_VERSION` |
+| `no_menu` | We read the website, and it has no menu. Or its domain belongs to somebody else now, like a casino: `error` says so | After 90 days. After 7, if its old menu is of an old `READER_VERSION` |
 | `error` | Our error, or the AI's | After a day |
 
 `attributes` has the technical details: the error, how many times in a row the website was down, and the version of the
@@ -190,7 +191,8 @@ over our corrections, so two sources would overwrite each other every time.
 A `deleted` restaurant keeps its row and menus: a place near the confidence limit can come back, and then unchanged pages
 cost no AI. An import without more than half of the restaurants that its source had is refused before it changes anything.
 
-We don't search the web for the website of a restaurant without one.
+A restaurant without a website gets the domain of its email in Overture, if that has a word of its name: barhostalet.es for
+Bar L'Hostalet. We don't search the web for one.
 
 ## Safety
 

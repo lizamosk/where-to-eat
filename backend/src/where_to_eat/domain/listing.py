@@ -5,7 +5,7 @@ from datetime import timedelta
 from urllib.parse import urldefrag, urlsplit
 
 from where_to_eat.domain.geography import Address, Coordinates
-from where_to_eat.domain.names import spaced
+from where_to_eat.domain.names import is_generic, long_words, spaced
 
 IMPORT_AGAIN_AFTER = timedelta(days=1)
 RETRY_IMPORT_AFTER = timedelta(hours=1)  # it failed, or its process has died
@@ -52,3 +52,11 @@ def own_site(urls: Sequence[str]) -> str | None:
         if parts.scheme in ("http", "https") and parts.hostname and not OTHER_SITES.search(parts.hostname):
             return urldefrag(url.strip()).url
     return None
+
+
+def site_from_emails(name: str, city: str, emails: Sequence[str]) -> str | None:
+    """info@barhostalet.es of Bar L'Hostalet. Only if the domain has a word of the name, so never gmail.com."""
+    own_words = {word for word in long_words(name) - long_words(city) if not is_generic(word)}
+    domains = [email.rpartition("@")[2].strip().lower() for email in emails]
+    own = [domain for domain in domains if any(word in domain for word in own_words)]
+    return own_site([f"http://{domain}/" for domain in own if re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", domain)])

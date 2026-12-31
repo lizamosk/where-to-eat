@@ -8,7 +8,7 @@ lazy import shapely
 lazy from overturemaps import core
 
 from where_to_eat.domain.geography import Address, Coordinates
-from where_to_eat.domain.listing import Listing, own_site
+from where_to_eat.domain.listing import Listing, own_site, site_from_emails
 
 CORRECTIONS = Path(__file__).with_name("overture_corrections.csv")  # empty: Overture's is wrong, ours is not known
 MIN_CONFIDENCE = 0.95
@@ -68,14 +68,16 @@ def _city_border(read: ReadOverture) -> Any:
 
 def _listing(place: Record, location: Coordinates, corrections: dict[str, str | None]) -> Listing:
     key = place["id"]
+    name = place["names"]["primary"]
     address = (place["addresses"] or [None])[0]
+    website = own_site(place["websites"] or []) or site_from_emails(name, CITY, place["emails"] or [])
     return Listing(
         id=key,
-        name=place["names"]["primary"],
+        name=name,
         city=CITY,
         location=location,
         kinds=tuple(place["taxonomy"]["hierarchy"]),
         address=address and Address(address["freeform"], address["postcode"], address["locality"], address["country"]),
-        website=corrections[key] if key in corrections else own_site(place["websites"] or []),
+        website=corrections.get(key, website),
         is_corrected=key in corrections,
     )

@@ -66,19 +66,24 @@ class Branch:
                 result.append(url)
         return result[:MAX_MENUS]
 
-    def further_links(self, links: Sequence[str], tried: Set[str]) -> list[str]:
-        """From pages with only a few dishes: /carta often only links to the menus. Nothing that we tried before."""
+    def further_links(self, links: Sequence[str], tried: Set[str], *, has_dishes: bool = False) -> list[str]:
+        """From pages with only a few dishes: /carta often only links to the menus. Nothing that we tried before.
+
+        If they have no dishes and there is nothing else: a translation of one that we tried.
+        """
         seen = {url.rstrip("/") for url in tried}
         result: list[str] = []
+        translations: list[str] = []
         for url in self.own_links(list(dict.fromkeys(links))):
-            if url.rstrip("/") in seen or is_side_menu(url):
-                continue
-            # In Valencia /carta/valencia is our branch, not /carta in the Valencian language
-            if is_translation(url, result) or (is_translation(url, tried) and not self.names_our_city(url)):
+            if url.rstrip("/") in seen or is_side_menu(url) or is_translation(url, result):
                 continue
             seen.add(url.rstrip("/"))
-            result.append(url)
-        return result[:MAX_MENUS]
+            # In Valencia /carta/valencia is our branch, not /carta in the Valencian language
+            is_translated = is_translation(url, tried) and not self.names_our_city(url)
+            (translations if is_translated else result).append(url)
+            if len(result) == MAX_MENUS:
+                break
+        return result or ([] if has_dishes else translations[:1])
 
 
 def _in_place_of_ours(paths: Sequence[list[str]], ours: Set[str], here: Set[str]) -> set[tuple[str, ...]]:

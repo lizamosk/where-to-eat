@@ -9,7 +9,9 @@ from where_to_eat.domain.branches import Branch
 from where_to_eat.domain.page import (
     Candidate,
     File,
+    food_links,
     is_side_menu,
+    is_taken_over,
     menu_files,
     menu_links,
     parents,
@@ -199,3 +201,67 @@ def test_long_number_does_not_stop_the_worker():
     started_at = perf_counter()
     menu_files(page("1" * 20_000))
     assert perf_counter() - started_at < 1
+
+
+@pytest.mark.parametrize(
+    ("link", "text", "is_food"),
+    [
+        ("/pizza", "", True),
+        ("/x", "Nuestros platos", True),
+        ("/categoria-producto/tartas/", "", True),
+        ("/productos", "", True),
+        ("/producto/camiseta", "", False),  # one of a shop
+        ("/pizza.jpg", "", False),
+        ("/contacto", "Contacto", False),
+        ("https://other.example/pizza", "Pizza", False),
+        ("/catering/platos", "", False),
+    ],
+)
+def test_links_to_food(link, text, is_food):
+    assert len(food_links(page(f"<a href='{link}'>{text}</a>"))) == is_food
+
+
+def test_translation_of_a_page_without_a_menu():
+    """/menu only says "download our menu". But never instead of another link, or if we have dishes."""
+    tried = {f"{SITE}/menu"}
+    assert branch().further_links([f"{SITE}/spanish-menu"], tried) == [f"{SITE}/spanish-menu"]
+    assert branch().further_links([f"{SITE}/spanish-menu", f"{SITE}/carta/tapas"], tried) == [f"{SITE}/carta/tapas"]
+    assert branch().further_links([f"{SITE}/spanish-menu"], tried, has_dishes=True) == []
+
+
+@pytest.mark.parametrize(
+    ("html", "files"),
+    [
+        (
+            "<iframe src='https://docs.google.com/gview?embedded=true&#038;url=https://b.example/c.pdf'>",
+            ["https://b.example/c.pdf"],
+        ),
+        ("<iframe src='https://docs.google.com/viewer?url=https://b.example/c.pdf'>", ["https://b.example/c.pdf"]),
+        ("<iframe src='https://docs.google.com/gview'>", []),
+        ("<img src='/small.jpg' data-uro-original='/big.jpg'>", [f"{SITE}/big.jpg"]),
+        ("<img src='/res/flags/es.png'><img src='/a.jpg'>", [f"{SITE}/a.jpg"]),
+    ],
+)
+def test_files_of_a_page(html, files):
+    assert menu_files(page(html)) == files
+
+
+def test_menu_in_a_frame():
+    html = "<iframe src='https://cartadigital.example/cafe'></iframe><iframe src='https://maps.example/x'></iframe>"
+    assert menu_links(page(html)) == ["https://cartadigital.example/cafe"]
+
+
+@pytest.mark.parametrize(
+    ("text", "taken"),
+    [
+        ("Situs Slot Gacor, Togel, Casino. " * 5, True),
+        ("Mejores casinos online: apuestas y tragaperras. " * 5 + "Reservar", True),
+        ("Bid on the domain cafe.example now", True),
+        ("Se traspasa este dominio", True),
+        ("Turrón de Casinos. " * 5, False),  # a town
+        ("Carta: tapas, paella. Reservar mesa. " * 5 + "slot casino " * 10, False),  # spam on a real site
+        ("", False),
+    ],
+)
+def test_site_of_somebody_else(text, taken):
+    assert is_taken_over(text) == taken
