@@ -106,6 +106,16 @@ def test_worker_waits_when_the_ai_limit_is_used(world):
     assert world.checked(last) is None
 
 
+def test_worker_waits_when_every_answer_of_the_ai_is_too_long(world):
+    """Something is wrong with the AI: do not pay for all restaurants."""
+    for number in range(BATCH + 1):
+        world.add(f"Cafe {number}", website=f"{SITE}/{number}", at=(39 + number / 100, 0))
+    world.web.pages = {f"/{number}": f"<p>Dish {number} 1,00</p>" for number in range(BATCH + 1)}
+    world.ai.read_menu = lambda _: "too long"
+    world.work()
+    assert len(world.ai.menus) == BATCH
+
+
 def test_worker_finishes_what_it_has_started(world):
     stop = StopWhenIdle()
     read = world.ai.read_lines
