@@ -30,7 +30,7 @@ class AiLimitReached(AiError):
     pass
 
 
-class MenuTooLong(AiError):
+class AnswerTooLong(AiError):
     pass
 
 
@@ -187,7 +187,7 @@ class Ai:
         """A very long menu does not fit in one answer: then in halves, at most 4 parts. A failed answer costs too."""
         try:
             return self._ask(self._menu_agent, prompt, Usage())
-        except MenuTooLong:
+        except AnswerTooLong:
             parts = halves(prompt)
             if not splits or not parts:
                 raise
@@ -203,7 +203,7 @@ class Ai:
         try:
             return asyncio.run_coroutine_threadsafe(run, self._loop).result()
         except OutputTokenLimitExceeded as error:
-            raise MenuTooLong("The menu is too long for the AI") from error
+            raise AnswerTooLong("The answer of the AI is too long") from error
         except ModelHTTPError as error:
             # 402: no credits. 403 is also for other things, like text that is not allowed
             if error.status_code == 402 or (error.status_code == 403 and "limit exceeded" in str(error).lower()):

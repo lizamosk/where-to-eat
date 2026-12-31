@@ -7,7 +7,7 @@ from datetime import datetime
 from functools import partial
 from uuid import UUID, uuid7
 
-from where_to_eat.adapters.ai import Ai, AiLimitReached, MenuTooLong
+from where_to_eat.adapters.ai import Ai, AiLimitReached, AnswerTooLong
 from where_to_eat.adapters.pictures import as_pictures
 from where_to_eat.adapters.postgres.locks import Locks
 from where_to_eat.adapters.postgres.restaurants import DuplicateRestaurant, Restaurants, StaleRestaurant
@@ -249,8 +249,8 @@ class CheckRestaurant:
         log.warning("%s: can't read %s: %s", check.restaurant.name, url, answer)
         if isinstance(answer, WebsiteError):
             return PageUnreadable(_reason(answer, Reason.NO_MENU), str(answer))
-        if isinstance(answer, MenuTooLong):  # it will be tomorrow too
-            return PageUnreadable(Reason.NO_MENU, str(answer))
+        if isinstance(answer, AnswerTooLong):  # it will be tomorrow too
+            return PageUnreadable(Reason.NO_MENU, "The menu is too long for the AI")
         return ReaderFailed(answer, is_ai_limit=isinstance(answer, AiLimitReached))
 
 

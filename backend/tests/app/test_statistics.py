@@ -125,6 +125,13 @@ def test_the_ai_failed(world, status, answer, result, error):
     assert row["attributes"]["ai_ms"] > 0
 
 
+def test_a_too_long_answer_to_a_search_is_not_about_a_menu(world):
+    world.ai.search = world.ai.reply("too long")
+    assert world.ask().status_code == 502
+    [row] = searches(world)
+    assert (row["result"], row["attributes"]["error"].split(":")[0]) == ("ai_failed", "AnswerTooLong")
+
+
 def test_our_own_error_reaches_the_api_unchanged(world):
     with without_table(world, "dishes"), pytest.raises(psycopg.errors.UndefinedTable):
         world.ask()
