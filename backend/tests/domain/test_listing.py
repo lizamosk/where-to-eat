@@ -1,7 +1,7 @@
 import pytest
 
 from where_to_eat.domain.geography import Address, Coordinates
-from where_to_eat.domain.listing import Listing, own_site, site_from_emails
+from where_to_eat.domain.listing import Listing, likely_sites, own_site, site_from_emails
 from where_to_eat.domain.names import is_generic
 
 BAR = "alcoholic_beverage_venue"
@@ -46,6 +46,32 @@ def test_own_site():
 )
 def test_site_from_emails(name, emails, site):
     assert site_from_emails(name, "Valencia", emails) == site
+
+
+def test_likely_sites():
+    sites = likely_sites("Bar L'Hostalet - Centro", "València", ["x@gmail.com", "hola@grupo.example"])
+    assert sites[0] == "http://grupo.example/" and len(sites) == len(set(sites))
+    assert {
+        "http://barlhostalet.es/",
+        "http://restaurantelhostalet.com/",
+        "http://lhostaletvalencia.es/",
+        "http://bar-l-hostalet.eatbu.com/",
+    } < {*sites}
+    assert likely_sites("Bar", "Valencia", ["not an email"]) == []
+
+
+@pytest.mark.parametrize(
+    ("phone", "text", "shown"),
+    [
+        ("+34960812357", "Tel. (+34) 960 81 23 57", True),
+        ("960 812 357", "960-812.357", True),
+        ("+34960812357", "960 812 358", False),
+        ("112", "112", False),
+    ],
+)
+def test_phone_on_a_page(phone, text, shown):
+    listing = Listing("o", "Sol", "Valencia", Coordinates(39, 0), ("restaurant",), phones=(phone,))
+    assert listing.has_phone_in(text) == shown
 
 
 def test_names():

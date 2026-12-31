@@ -4,6 +4,7 @@ import pytest
 
 from tests.fakes import FOOD, SITE
 from where_to_eat.application.import_places import MAX_PLACES, CityNotSupported, TooManyPlaces
+from where_to_eat.domain.listing import SEARCH_AGAIN_AFTER
 from where_to_eat.domain.restaurant import TooManyDeleted
 
 CLOSED = ("Closed", 39.42, [], "restaurant", "Valencia", "permanently_closed")
@@ -153,31 +154,32 @@ def test_several_sources(world):
     ]
 
 
-def test_our_website_wins(world):
-    """The menu of the wrong website goes away, and the next import does not bring it back."""
-    wrong = [f"{SITE}/wrong"]
-    places = [("Fuji", 39.4, wrong), ("Fuji", 39.4, wrong), ("Other", 39.5, wrong)]
+def test_a_wrong_website(world):
+    """Its menu goes away, and the next import does not bring it back. It is right again when the source has another."""
+    wrong = f"{SITE}/wrong"
+    places = [("Fuji", 39.4, [wrong]), ("Fuji", 39.4, [wrong]), ("Other", 39.5, [wrong])]
     world.import_places(*places)
     world.web.pages = {"/wrong": FOOD, "/right": "<p>Ramen 12,00</p><p>Gyoza 6,50</p>"}
     world.read_menus()
     fuji = world.named("Fuji")
     assert len(world.dishes(fuji)) == 5
     for _ in range(2):
-        world.import_places(*places, corrections={"o2": None})
+        world.import_places(*places, wrong={"o2": wrong})
         assert (world.get(fuji).website, world.checked(fuji), world.dishes(fuji)) == (None, None, [])
         assert world.read_menus() == ([], {})
-    world.import_places(*places, corrections={"o2": f"{SITE}/right"})
+    places[1] = ("Fuji", 39.4, [f"{SITE}/right"])
+    world.import_places(*places, wrong={"o2": wrong})
     assert world.read_menus()[0] == ["Fuji: 2 dishes"]
-    assert world.import_places(*places, corrections={"o2": f"{SITE}/right"}).new_website == 0
+    assert world.import_places(*places, wrong={"o2": wrong}).new_website == 0
     assert world.dishes(fuji) == ["Ramen", "Gyoza"] and world.checked(world.named("Other")) == "found"
 
 
-def test_places_that_we_exclude(world):
+def test_places_that_we_leave_out(world):
     """The import hides a place that it has added before, and brings it back without the correction."""
     places = [("Open", 39.4, [SITE]), ("Not a restaurant", 39.5, [SITE]), ("Another", 39.6, [SITE])]
     world.import_places(*places)
     for deleted in (1, 0):
-        assert world.import_places(*places, excluded=["o2"]).deleted == deleted
+        assert world.import_places(*places, wrong={"o2": None}).deleted == deleted
         assert [(name, state) for name, _, state in rows(world)] == [
             ("Another", "active"),
             ("Not a restaurant", "deleted"),
@@ -185,6 +187,59 @@ def test_places_that_we_exclude(world):
         ]
     world.import_places(*places)
     assert {state for _, _, state in rows(world)} == {"active"}
+
+
+def import_for_a_month(world, *places, wrong=None):
+    """Every restaurant without a website has its day in it."""
+    for _ in range(SEARCH_AGAIN_AFTER):
+        world.clock.later(days=1)
+        world.import_places(*places, wrong=wrong)
+
+
+def test_a_website_that_we_find(world):
+    def place(name, lat, kind="restaurant", websites=(), phone="+34960812357"):
+        return (name, lat, list(websites), kind, "Valencia", None, None, [phone])
+
+    contact = "<a href='/contacto'>Contacto</a>"
+    world.web.pages = {
+        "http://barsol.es/": "->https://www.barsol.es/es",
+        "https://www.barsol.es/es": contact,
+        "https://www.barsol.es/contacto": "Tel. 960-81 23.57",
+        "http://luna.com/": f"{contact} Tel. 960 000 000",  # of another Luna
+        "http://ramen.com/": "->https://facebook.com/ramen",
+        "https://facebook.com/ramen": "960812357",
+        "http://casino.com/": "960812357 domain is for sale",
+        "http://broken.com/": RuntimeError("our mistake"),
+        "http://dead.com/": "960812357",
+    }
+    dead = "https://dead.example/"
+    places = [
+        place("Bar Sol", 39.40, "alcoholic_beverage_venue"),
+        place("Luna", 39.41),
+        place("Ramen", 39.42),
+        place("Casino", 39.43),
+        place("Broken", 39.44),
+        place("Dead", 39.45, websites=[dead]),
+        place("No phone", 39.46, phone="112"),
+    ]
+    import_for_a_month(world, *places, wrong={"o6": dead})
+    found = [
+        ("Bar Sol", "https://www.barsol.es/es", "active"),
+        ("Broken", None, "active"),
+        ("Casino", None, "active"),
+        ("Dead", "http://dead.com/", "active"),
+        ("Luna", None, "active"),
+        ("No phone", None, "active"),
+        ("Ramen", None, "active"),
+    ]
+    assert rows(world) == found
+
+    world.web.pages = {}  # what we have found stays, and is not searched again
+    import_for_a_month(world, *places, wrong={"o6": dead})
+    assert rows(world) == found
+    places[0] = place("Bar Sol", 39.40, "alcoholic_beverage_venue", ["https://sol.example/"])
+    world.import_places(*places, wrong={"o6": dead})
+    assert rows(world)[0] == ("Bar Sol", "https://sol.example/", "active")  # the source knows better
 
 
 def test_unknown_city(world):

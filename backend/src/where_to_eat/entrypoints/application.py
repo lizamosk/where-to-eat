@@ -17,6 +17,7 @@ from where_to_eat.adapters.postgres.restaurants import Restaurants
 from where_to_eat.adapters.websites import Resolve, Websites, addresses_of
 from where_to_eat.application.check_restaurant import CheckRestaurant
 from where_to_eat.application.discover import Discover
+from where_to_eat.application.find_website import FindWebsite
 from where_to_eat.application.import_places import ImportPlaces
 from where_to_eat.application.read_menus import ReadMenus
 from where_to_eat.application.run_job import RunJob
@@ -46,6 +47,7 @@ class Application:
         self._clock = clock
         self._pool = open_pool(settings.database_url)
         self._websites = Websites(websites, resolve)
+        self._find_website = FindWebsite(Websites(websites, resolve, max_seconds=20))  # most guesses are wrong
         self.restaurants = Restaurants(self._pool)
         self.cities = Cities(self._pool)
         self.dishes = DishIndex(self._pool)
@@ -63,7 +65,8 @@ class Application:
 
     @cached_property
     def import_places(self) -> ImportPlaces:
-        return ImportPlaces(self.restaurants, Listings(self._pool), self.cities)
+        listings, workers = Listings(self._pool), self._settings.max_workers
+        return ImportPlaces(self.restaurants, listings, self.cities, self._find_website, self._clock, workers)
 
     @cached_property
     def read_menus(self) -> ReadMenus:

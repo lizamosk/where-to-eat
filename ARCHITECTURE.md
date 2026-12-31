@@ -18,7 +18,7 @@ A search only reads what the worker has saved. It never opens a website and neve
 | Package | What is inside |
 |---|---|
 | `entrypoints/` | `http.py`: the API. `worker.py`: the worker. `application.py` connects everything. `settings.py`, `logs.py` |
-| `application/` | One use case per file: `discover`, `check_restaurant`, `read_menus`, `import_places`, `work`, `run_job`. |
+| `application/` | One use case per file: `discover`, `check_restaurant`, `read_menus`, `import_places`, `find_website`, `work`, `run_job`. |
 | `adapters/` | The outside world: `postgres/`, `websites.py`, `ai.py`, `overture.py`, `pictures.py` |
 | `domain/` | The rules, with the standard library only |
 
@@ -188,8 +188,9 @@ The worker imports every source in `Application._sources`. A source is a functio
 to add one, write its adapter and add it there.
 
 `overture` gives restaurants, cafes and bars of Valencia from the newest release of Overture Maps, with a confidence above
-0.95. Our corrections are in `overture_corrections.csv`, and they win: other websites, and places that we exclude because
-they are closed or not restaurants. The next import applies a change of this file, so it needs no migration or job.
+0.95. `overture_corrections.csv` says what is wrong there: a website of somebody else or one that is gone, and, without a
+website, a place that is not a restaurant. The next import applies a change of this file, so it needs no migration or job.
+A correction ends by itself when Overture has another website.
 
 From every source, bars without a website, caterers, betting shops and other towns are left out. The same name within 100 meters is
 the same restaurant. Still to decide with the second source: whose website wins. Now it is that of the last import, also
@@ -199,7 +200,12 @@ A `deleted` restaurant keeps its row and menus: a place near the confidence limi
 cost no AI. An import without more than half of the restaurants that its source had is refused before it changes anything.
 
 A restaurant without a website gets the domain of its email in Overture, if that has a word of its name: barhostalet.es for
-Bar L'Hostalet. We don't search the web for one.
+Bar L'Hostalet.
+
+If it still has none, the import looks for one, for each restaurant every 30 days. It uses no search engine: `likely_sites`
+guesses addresses from the name and the emails, like barsol.es, restaurantesol.com or bar-sol.eatbu.com. A website counts only
+if its home page, or one like /contacto, shows the phone that the source has. What we have found stays until the
+source has a website of its own.
 
 ## Safety
 
