@@ -13,7 +13,7 @@ FINDER_VERSION = 3  # raise it after changing how we find menus: failed checks a
 CHECK_AGAIN_AFTER = timedelta(days=90)
 ABANDONED_AFTER = timedelta(hours=6)  # a check that is still not over: its process has died
 READ_OLD_AGAIN_AFTER = timedelta(days=7)  # not at once: a menu that can't be read again stays old
-READ_OLD_AGAIN_IN = 30  # days. Each restaurant has its own one, so a bad READER_VERSION is noticed before all is paid
+SPREAD_OLD_OVER = 30  # days. Each restaurant has its own one, so a bad READER_VERSION is noticed before all is paid
 
 
 class InvalidRestaurant(Exception):
@@ -69,10 +69,14 @@ class Failed:
     @property
     def retry_after(self) -> timedelta:
         if self.reason is Reason.ERROR:
-            return timedelta(days=min(2 ** max(self.times_failed - 1, 0), CHECK_AGAIN_AFTER.days))
+            return _doubled(1, self.times_failed)
         if self.reason in DOWN:
-            return timedelta(days=min(7 * 2 ** (self.times_down - 1), CHECK_AGAIN_AFTER.days))
+            return _doubled(7, self.times_down)
         return CHECK_AGAIN_AFTER
+
+
+def _doubled(days: int, times: int) -> timedelta:
+    return timedelta(days=min(days * 2 ** max(times - 1, 0), CHECK_AGAIN_AFTER.days))
 
 
 type Check = Running | Found | Failed
@@ -205,12 +209,12 @@ class Summary:
                 return now - started_at >= ABANDONED_AFTER
             case Found(started_at, finder_version):
                 better_way = finder_version < FINDER_VERSION and self.dish_count < FEW_DISHES
-                wait = READ_OLD_AGAIN_AFTER if self._reads_old_again(now) else CHECK_AGAIN_AFTER
+                wait = READ_OLD_AGAIN_AFTER if self._is_day_to_read_old(now) else CHECK_AGAIN_AFTER
                 return better_way or now - started_at >= wait
             case Failed(started_at, reason, finder_version=finder_version) as failed:
-                is_old_unread = self._reads_old_again(now) and reason is Reason.NO_MENU
+                is_old_unread = self._is_day_to_read_old(now) and reason is Reason.NO_MENU
                 wait = READ_OLD_AGAIN_AFTER if is_old_unread else failed.retry_after
                 return finder_version < FINDER_VERSION or now - started_at >= wait
 
-    def _reads_old_again(self, now: datetime) -> bool:
-        return self.has_old_reading and self.id.int % READ_OLD_AGAIN_IN == now.toordinal() % READ_OLD_AGAIN_IN
+    def _is_day_to_read_old(self, now: datetime) -> bool:
+        return self.has_old_reading and self.id.int % SPREAD_OLD_OVER == now.toordinal() % SPREAD_OLD_OVER

@@ -131,7 +131,7 @@ How the last check of its menus went is a row in `menu_checks`. The next check r
 | `unreachable` | No answer or a server error | The same |
 | `page_missing` | The page of the website does not open: mostly a broken link | After 90 days |
 | `blocked` | `robots.txt` or the server does not allow us | After 90 days |
-| `no_menu` | We read the website, and it has no menu. Or its menu is too long for the AI: `error` says so. Or its domain belongs to somebody else now, like a casino: `error` says that too | After 90 days. Within about 30, if its old menu is of an old `READER_VERSION` |
+| `no_menu` | We read the website, and it has no menu. Or `error` says what else: its menu is too long for the AI, or its domain belongs to somebody else now, like a casino | After 90 days. Within about 30, if its old menu is of an old `READER_VERSION` |
 | `error` | Our error, or the AI's | After a day, then 2, 4, 8, and up to 90. Always after a day if the AI limit was used |
 
 `attributes` has the technical details: the error, how many times in a row the website was down or the check failed,
@@ -142,9 +142,9 @@ SELECT r.name, r.website, r.state, c.state AS last_check, c.reason, c.started_at
 FROM restaurants r LEFT JOIN menu_checks c ON c.restaurant_id = r.id;
 ```
 
-Raise `READER_VERSION` after changing the model or its instructions: every menu is read again, also an unchanged one. It is
-the most expensive change we can make, so `AGENTS.md` has its rules. Each restaurant has its own day of 30 for it, so a
-mistake is noticed before everything is paid, and a rollback stops it.
+`READER_VERSION` is of the model and its instructions. Before you raise it, read "AI costs" in `AGENTS.md`: every menu is
+read and paid again. Each restaurant has its own day of 30 for it, so a mistake is noticed before everything is paid, and
+a rollback stops it.
 
 Raise `FINDER_VERSION` after changing how we find menus: only places whose last check failed, or with a tiny menu, are
 checked again, all at once.

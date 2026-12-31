@@ -14,6 +14,7 @@ from where_to_eat.adapters.overture import BORDER
 
 SITE = "https://a.example"
 FOOD = "<p>Sopa 5,50</p><p>Paella 14,00</p><p>Tortilla 7,00</p><p>Pollo 11,50</p><p>Flan 4,50</p>"
+FOOD_IN_ENGLISH = "<p>Soup 5,50</p><p>Rice 14,00</p><p>Omelette 7,00</p><p>Chicken 11,50</p><p>Custard 4,50</p>"
 NO_DOMAIN = socket.gaierror(socket.EAI_NONAME, "no such address")
 
 

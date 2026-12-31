@@ -123,15 +123,16 @@ OLD = NOW - timedelta(days=90)
 FINAL = (Reason.NO_MENU, Reason.BLOCKED, Reason.PAGE_MISSING)
 
 
-def is_due(last_check, **more):
+def is_due(last_check, now=NOW, **more):
     known = {
+        "id": uuid7(),
         "website": "https://a.example",
         "state": State.ACTIVE,
         "version": 1,
         "dish_count": 0,
         "has_old_reading": False,
     }
-    return Summary(name="Cafe", last_check=last_check, **{"id": uuid7()} | known | more).is_due(NOW)
+    return Summary(name="Cafe", last_check=last_check, **known | more).is_due(now)
 
 
 @pytest.mark.parametrize(
@@ -170,9 +171,9 @@ def test_old_reading_is_due():
 
 def test_old_readings_are_spread_over_30_days():
     """Or a new READER_VERSION is paid for all menus at once, also if it is a mistake."""
-    menus = [
-        Summary(UUID(int=number), "Cafe", None, State.ACTIVE, Found(NOW - 7 * DAY), 1, 9, has_old_reading=True)
-        for number in range(300)
+    read = Found(NOW - 7 * DAY)
+    days = [
+        {n for n in range(300) if is_due(read, NOW + day * DAY, id=UUID(int=n), dish_count=9, has_old_reading=True)}
+        for day in range(30)
     ]
-    days = [{menu.id for menu in menus if menu.is_due(NOW + number * DAY)} for number in range(30)]
     assert {len(day) for day in days} == {10} and len(set().union(*days)) == 300

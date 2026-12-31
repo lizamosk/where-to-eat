@@ -33,11 +33,10 @@ class Totals:
     repeated_menus: int
 
     @property
-    def has_progress(self) -> bool:
-        """False: something is wrong with the AI, the internet or us, or the money of today is used."""
-        if self.is_limit_used:
-            return False
-        return not self.by_result.keys() <= {"failed", NOT_READ, *(reason.value for reason in DOWN)}
+    def can_go_on(self) -> bool:
+        """False: the AI limit is used, or something is wrong with the AI, the internet or us."""
+        nothing_worked = self.by_result.keys() <= {"failed", NOT_READ, *(reason.value for reason in DOWN)}
+        return not (self.is_limit_used or nothing_worked)
 
 
 class ReadMenus:

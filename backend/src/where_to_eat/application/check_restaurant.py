@@ -18,6 +18,7 @@ from where_to_eat.domain.menu import TRUST_ADDRESS_FOR, Menu
 from where_to_eat.domain.menu_check import (
     Answer,
     MenuCheck,
+    MenuFound,
     NotAMenu,
     Outcome,
     PageUnreadable,
@@ -169,6 +170,8 @@ class CheckRestaurant:
             readings = _in_threads(threads, lambda page: self._ask_ai(page, check), to_read)
         for page, answer in zip(to_read, readings, strict=True):
             answers[page.url] = answer
+        paid = {answer.menu.id for answer in readings if isinstance(answer, MenuFound)}
+        check = replace(check, paid=check.paid | paid)
         return check.learn(urls, {url: self._explained(url, answer, check) for url, answer in answers.items()})
 
     def _open_pages(
@@ -237,7 +240,7 @@ class CheckRestaurant:
         if not dishes:
             return NotAMenu(page.page_hash)
         menu = Menu(page.menu_id, page.url, page.page_hash, dishes, language=reading.language_code)
-        return check.answer(menu, reading.name_on_menu, is_paid=True)
+        return check.answer(menu, reading.name_on_menu)
 
     @staticmethod
     def _explained(url: str, answer: Answer | Exception, check: MenuCheck) -> Answer:

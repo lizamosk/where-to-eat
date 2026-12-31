@@ -4,7 +4,7 @@ import httpx2
 import psycopg
 import pytest
 
-from tests.fakes import FOOD, SITE, links_to
+from tests.fakes import FOOD, FOOD_IN_ENGLISH, SITE, links_to
 
 MODEL = "mistralai/mistral-5-flash"
 
@@ -160,11 +160,10 @@ def test_each_run_of_a_job_is_saved(world):
 
 def test_what_the_menus_cost(world):
     """A repeated menu is not saved, and a failed answer costs too: both are paid again at the next check."""
-    english = "<p>Soup 5,50</p><p>Rice 14,00</p><p>Omelette 7,00</p><p>Chicken 11,50</p><p>Custard 4,50</p>"
     world.web.pages = {
         "/": links_to("/carta", "/tourist-menu"),
         "/carta": FOOD,
-        "/tourist-menu": english,
+        "/tourist-menu": FOOD_IN_ENGLISH,
         "/long": "<p>Long 1,00</p>",
     }
     read = world.ai.read_lines

@@ -186,7 +186,7 @@ class Ai:
     def _read(self, prompt: list[Part], splits: int = MAX_SPLITS) -> MenuAnswer:
         """A very long menu does not fit in one answer: then in halves, at most 4 parts. A failed answer costs too."""
         try:
-            return self._ask(self._menu_agent, prompt)
+            return self._ask(self._menu_agent, prompt, Usage())
         except MenuTooLong:
             parts = halves(prompt)
             if not splits or not parts:
@@ -198,8 +198,8 @@ class Ai:
             language=two.language if one.language is None else one.language,
         )
 
-    def _ask[T](self, agent: Agent[None, T], prompt: Sequence[Part], usage: Usage | None = None) -> T:
-        run = self._run(agent, prompt, Usage() if usage is None else usage)
+    def _ask[T](self, agent: Agent[None, T], prompt: Sequence[Part], usage: Usage) -> T:
+        run = self._run(agent, prompt, usage)
         try:
             return asyncio.run_coroutine_threadsafe(run, self._loop).result()
         except OutputTokenLimitExceeded as error:
