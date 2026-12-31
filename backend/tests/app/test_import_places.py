@@ -172,6 +172,21 @@ def test_our_website_wins(world):
     assert world.dishes(fuji) == ["Ramen", "Gyoza"] and world.checked(world.named("Other")) == "found"
 
 
+def test_places_that_we_exclude(world):
+    """The import hides a place that it has added before, and brings it back without the correction."""
+    places = [("Open", 39.4, [SITE]), ("Not a restaurant", 39.5, [SITE]), ("Another", 39.6, [SITE])]
+    world.import_places(*places)
+    for deleted in (1, 0):
+        assert world.import_places(*places, excluded=["o2"]).deleted == deleted
+        assert [(name, state) for name, _, state in rows(world)] == [
+            ("Another", "active"),
+            ("Not a restaurant", "deleted"),
+            ("Open", "active"),
+        ]
+    world.import_places(*places)
+    assert {state for _, _, state in rows(world)} == {"active"}
+
+
 def test_unknown_city(world):
     world.sql("UPDATE cities SET name = 'Other' WHERE name = 'Valencia'")
     try:

@@ -40,9 +40,13 @@ def read_newest(kind: str) -> Iterator[Record]:
 
 def read_places(read: ReadOverture, corrections: Path = CORRECTIONS) -> Iterator[Listing]:
     with corrections.open(encoding="utf-8", newline="") as lines:
-        websites = {line["overture_id"]: line["website"] or None for line in csv.DictReader(lines)}
+        corrected = list(csv.DictReader(lines))
+    excluded = {line["overture_id"] for line in corrected if line["excluded"]}
+    websites = {line["overture_id"]: line["website"] or None for line in corrected}
     border = _city_border(read)
     for place in read("place"):
+        if place["id"] in excluded:
+            continue
         if is_open_food_place(place) and border.contains(point := shapely.from_wkb(place["geometry"])):
             yield _listing(place, Coordinates(point.y, point.x), websites)
 

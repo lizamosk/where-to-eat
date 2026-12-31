@@ -114,7 +114,7 @@ A restaurant has one of two states:
 | `restaurants.state` | Meaning |
 |---|---|
 | `active` | A source lists it, so the search finds it: by its dishes, or by its name if we have no menu |
-| `deleted` | No source lists it any more, so it is hidden. It can come back, with its menus and its last check |
+| `deleted` | No source lists it any more, or we exclude it, so it is hidden. It can come back, with its menus and its last check |
 
 How the last check of its menus went is a row in `menu_checks`. The next check replaces it, and a new website deletes it.
 
@@ -188,7 +188,8 @@ The worker imports every source in `Application._sources`. A source is a functio
 to add one, write its adapter and add it there.
 
 `overture` gives restaurants, cafes and bars of Valencia from the newest release of Overture Maps, with a confidence above
-0.95. Our corrections of wrong websites are in `overture_corrections.csv`, and they win.
+0.95. Our corrections are in `overture_corrections.csv`, and they win: other websites, and places that we exclude because
+they are closed or not restaurants. The next import applies a change of this file, so it needs no migration or job.
 
 From every source, bars without a website, caterers, betting shops and other towns are left out. The same name within 100 meters is
 the same restaurant. Still to decide with the second source: whose website wins. Now it is that of the last import, also
