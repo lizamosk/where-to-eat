@@ -74,6 +74,7 @@ class ImportPlaces:
             if state is not one.state:
                 self._restaurants.save_state(one.id, state)
                 result.deleted += state is State.DELETED
+        self._cities.update_states()
         return result
 
     def _city(self, name: str) -> City:

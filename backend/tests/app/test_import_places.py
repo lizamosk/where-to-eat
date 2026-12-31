@@ -82,6 +82,20 @@ def test_places_that_are_gone_are_deleted(world):
     assert len(world.ai.menus) == asked
 
 
+def test_only_cities_with_restaurants_are_shown(world):
+    def shown():
+        world.import_places(("Cafe", 39.4))
+        return [city["name"] for city in world.api.get("/cities").json()]
+
+    assert shown() == ["Valencia"]
+    rome = world.add("In Rome", city="Rome", at=(41.9, 12.5))
+    assert shown() == ["Rome", "Valencia"]
+    world.sql("DELETE FROM listings WHERE restaurant_id = %s", rome)
+    assert shown() == ["Valencia"]
+    world.add("New in Rome", city="Rome", at=(41.95, 12.5))
+    assert shown() == ["Rome", "Valencia"]
+
+
 def test_a_restaurant_with_another_id_is_not_deleted(world):
     world.import_places(("Cafe", 39.4), ("Other", 39.5))
     assert astuple(world.import_places(CLOSED, ("Other", 39.5), ("Cafe", 39.4))) == (0, 1, 1, 0, 0)

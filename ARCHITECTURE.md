@@ -40,7 +40,7 @@ The domain:
 | Request | Answer |
 |---|---|
 | `POST /discover` `{city, dish}` | `{places, similar, maybe}`. 400: not a dish, or a city we don't have. 429: the AI limit is used. 502: the AI failed |
-| `GET /cities` | `[{name, country}]`. In a search, `city` can be "Malaga" or "Málaga, ES" |
+| `GET /cities` | `[{name, country}]` of the active cities. In a search, `city` can be "Malaga" or "Málaga, ES" |
 | `GET /health` | 200 when the database answers |
 
 An error is `{"error": "..."}`. `places` have their dishes, best first. `similar` are other dishes to try. `maybe` are up
@@ -165,7 +165,7 @@ restaurant from two processes at once.
 
 | Table | One row is |
 |---|---|
-| `cities` | One of 114 European cities, from GeoNames |
+| `cities` | One of 114 European cities, from GeoNames. Its state is `active` while it has a restaurant that is not `deleted`, else `inactive`: every import updates it |
 | `restaurants` | Name, address, coordinates, website, state. The same name twice within 100 meters is refused |
 | `listings` | A restaurant's ID and kind of place in a source, such as Overture, as of its last import. It can be in several, or twice in one |
 | `imports` | When a source is imported next |

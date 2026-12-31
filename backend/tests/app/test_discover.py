@@ -99,8 +99,6 @@ def test_not_a_dish(world):
 
 
 def test_cities(world):
-    cities = world.api.get("/cities").json()
-    assert {"name": "Valencia", "country": "ES"} in cities and len(cities) > 100
     assert world.city("malaga").name == "Malaga" and world.city("SAN SEBASTIAN, es") and not world.city("Atlantis")
     assert world.api.get("/health").json() == {"status": "ok"}
 

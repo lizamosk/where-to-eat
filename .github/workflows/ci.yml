@@ -99,7 +99,9 @@ jobs:
       - name: Start everything, with an empty database
         run: docker compose up --wait --wait-timeout 120
       - name: The website shows the cities of the database
-        run: curl -fsS http://localhost:3000 | grep -q Amsterdam
+        run: |
+          docker compose exec -T db psql -U postgres where_to_eat -c "UPDATE cities SET state = 'active' WHERE name = 'Amsterdam'"
+          curl -fsS http://localhost:3000 | grep -q Amsterdam
       - name: Logs
         if: failure()
         run: docker compose logs

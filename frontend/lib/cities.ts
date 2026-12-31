@@ -4,9 +4,6 @@ export type City = components["schemas"]["CityAnswer"];
 
 export const VALENCIA: City = { name: "Valencia", country: "ES" };
 
-/** Only Valencia has menus for now. */
-export const isAvailable = (city: City) => city.name === VALENCIA.name;
-
 const countries = new Intl.DisplayNames("en", { type: "region" });
 export const countryName = (code: string) => countries.of(code) ?? code;
 

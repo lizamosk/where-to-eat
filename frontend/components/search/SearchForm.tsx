@@ -6,7 +6,7 @@ import Typography from "@mui/material/Typography";
 import PlaceIcon from "@mui/icons-material/PlaceOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import { useSearchForm } from "@/hooks/search";
-import { type City, countryName, isAvailable } from "@/lib/cities";
+import { type City, countryName } from "@/lib/cities";
 import type { Query } from "@/lib/discover";
 import text from "@/lib/text";
 import styles from "@/assets/styles/SearchForm.module.scss";
@@ -25,7 +25,6 @@ export default function SearchForm({ cities, query, large, onSubmit }: Props) {
       value={city}
       onChange={(_, value) => setCity(value)}
       getOptionLabel={(option) => option.name}
-      getOptionDisabled={(option) => !isAvailable(option)}
       filterOptions={filterOptions}
       noOptionsText={text.searchForm.unknownCity}
       disableClearable
