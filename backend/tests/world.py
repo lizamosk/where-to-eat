@@ -24,6 +24,8 @@ class World:
         self.database, self.folder = database, folder
         self.web, self.ai, self.clock = FakeWeb(), FakeAi(), FakeClock()
         self.overture = FakeOverture()
+        self.missing = folder / "missing.csv"
+        self.missing.write_text("id,name,lat,lng,street,postcode,website,note\n")
         self.app = self.pod()
         self.api = TestClient(create_api(self.app))
 
@@ -35,7 +37,7 @@ class World:
             websites=self.web,
             resolve=lambda host: ["93.184.216.34"],
             ai=self.ai,
-            overture=self.overture,
+            overture=lambda: read_places(self.overture, missing=self.missing),
             clock=self.clock,
         )
 
@@ -121,7 +123,7 @@ class World:
         ours = self.folder / "ours.csv"
         lines = [f"{key},{website or ''},\n" for key, website in (wrong or {}).items()]
         ours.write_text("overture_id,wrong_website,note\n" + "".join(lines))
-        return self.app.import_places(source, read_places(self.overture, ours))
+        return self.app.import_places(source, read_places(self.overture, ours, self.missing))
 
     def named(self, name):
         [row] = self.sql("SELECT id FROM restaurants WHERE name = %s", name)

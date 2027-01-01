@@ -11,6 +11,7 @@ from where_to_eat.domain.geography import Address, Coordinates
 from where_to_eat.domain.listing import Listing, own_site, site_from_emails
 
 CORRECTIONS = Path(__file__).with_name("overture_corrections.csv")  # no wrong website: the whole place is left out
+MISSING = Path(__file__).with_name("overture_missing.csv")  # restaurants that Overture does not have
 MIN_CONFIDENCE = 0.95
 # Any level of the hierarchy. No grocery shops and markets: they have no dishes.
 FOOD = {"food_and_drink", "food_delivery_service", "caterer", "patisserie_cake_shop"}
@@ -38,7 +39,9 @@ def read_newest(kind: str) -> Iterator[Record]:
         yield from batch.to_pylist()
 
 
-def read_places(read: ReadOverture, corrections: Path = CORRECTIONS) -> Iterator[Listing]:
+def read_places(
+    read: ReadOverture = read_newest, corrections: Path = CORRECTIONS, missing: Path = MISSING
+) -> Iterator[Listing]:
     with corrections.open(encoding="utf-8", newline="") as lines:
         wrong = {line["overture_id"]: line["wrong_website"] for line in csv.DictReader(lines)}
     border = _city_border(read)
@@ -48,6 +51,7 @@ def read_places(read: ReadOverture, corrections: Path = CORRECTIONS) -> Iterator
             continue
         if is_open_food_place(place) and border.contains(point := shapely.from_wkb(place["geometry"])):
             yield _listing(place, Coordinates(point.y, point.x), wrong_website)
+    yield from _missing_places(missing)
 
 
 def is_open_food_place(place: Record) -> bool:
@@ -58,6 +62,20 @@ def is_open_food_place(place: Record) -> bool:
         and "closed" not in (place["operating_status"] or "")
         and bool((place["names"] or {}).get("primary"))
     )
+
+
+def _missing_places(missing: Path) -> Iterator[Listing]:
+    with missing.open(encoding="utf-8", newline="") as lines:
+        for line in csv.DictReader(lines):
+            yield Listing(
+                id=line["id"],
+                name=line["name"],
+                city=CITY,
+                location=Coordinates(float(line["lat"]), float(line["lng"])),
+                kinds=("food_and_drink", "restaurant"),
+                address=Address(line["street"], line["postcode"], CITY, "ES"),
+                website=line["website"],
+            )
 
 
 def _city_border(read: ReadOverture) -> Any:

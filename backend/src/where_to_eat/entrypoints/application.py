@@ -1,11 +1,11 @@
 from collections.abc import Callable
 from datetime import UTC, datetime
-from functools import cached_property, partial
+from functools import cached_property
 
 import httpx2
 
 from where_to_eat.adapters.ai import Ai
-from where_to_eat.adapters.overture import ReadOverture, read_newest, read_places
+from where_to_eat.adapters.overture import read_places
 from where_to_eat.adapters.postgres.cities import Cities
 from where_to_eat.adapters.postgres.database import open_pool
 from where_to_eat.adapters.postgres.dishes import DishIndex
@@ -21,7 +21,7 @@ from where_to_eat.application.find_website import FindWebsite
 from where_to_eat.application.import_places import ImportPlaces
 from where_to_eat.application.read_menus import ReadMenus
 from where_to_eat.application.run_job import RunJob
-from where_to_eat.application.work import Sources, Work
+from where_to_eat.application.work import ReadSource, Sources, Work
 from where_to_eat.entrypoints.settings import Settings
 
 
@@ -39,7 +39,7 @@ class Application:
         websites: httpx2.BaseTransport | None = None,
         resolve: Resolve = addresses_of,
         ai: httpx2.AsyncBaseTransport | None = None,
-        overture: ReadOverture = read_newest,
+        overture: ReadSource = read_places,
         clock: Callable[[], datetime] = system_clock,
     ) -> None:
         self._settings = settings
@@ -52,7 +52,7 @@ class Application:
         self.cities = Cities(self._pool)
         self.dishes = DishIndex(self._pool)
         self._history = History(self._pool)
-        self._sources: Sources = {"overture": partial(read_places, overture)}
+        self._sources: Sources = {"overture": overture}
 
     @cached_property
     def discover(self) -> Discover:

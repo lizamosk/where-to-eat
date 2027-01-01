@@ -191,6 +191,8 @@ to add one, write its adapter and add it there.
 0.95. `overture_corrections.csv` says what is wrong there: a website of somebody else or one that is gone, and, without a
 website, a place that is not a restaurant. The next import applies a change of this file, so it needs no migration or job.
 A correction ends by itself when Overture has another website.
+`overture_missing.csv` has the restaurants that Overture does not have. They are imported with the others, and stay
+one restaurant when Overture gets them too, with the same name.
 
 From every source, bars without a website, caterers, betting shops and other towns are left out. The same name within 100 meters is
 the same restaurant. Still to decide with the second source: whose website wins. Now it is that of the last import, also
