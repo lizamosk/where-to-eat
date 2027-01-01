@@ -69,8 +69,8 @@ Or without a container, from `backend/`: `uv run --env-file ../.env where-to-eat
 The import is free and takes about a minute and a half. A menu costs AI money, about 0.2-0.3 cents per restaurant. Stop it
 with Ctrl+C when you have enough: it finishes the menus it is reading, and goes on from there next time.
 
-If Overture has a wrong website, put the right one in `overture_corrections.csv`. The next import, a day after the last one,
-uses it.
+If Overture has a wrong website, put that wrong website in `overture_corrections.csv`. The next import, a day after the last one,
+uses it. A restaurant that Overture does not have goes to `overture_missing.csv`, next to it.
 
 ## Settings
 

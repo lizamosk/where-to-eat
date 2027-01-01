@@ -4,6 +4,7 @@ import pytest
 
 from tests.fakes import FOOD, SITE
 from where_to_eat.application.import_places import MAX_PLACES, CityNotSupported, TooManyPlaces
+from where_to_eat.domain.geography import Address
 from where_to_eat.domain.listing import SEARCH_AGAIN_AFTER
 from where_to_eat.domain.restaurant import TooManyDeleted
 
@@ -187,6 +188,24 @@ def test_places_that_we_leave_out(world):
         ]
     world.import_places(*places)
     assert {state for _, _, state in rows(world)} == {"active"}
+
+
+def test_a_restaurant_that_overture_does_not_have(world):
+    """When Overture gets it too, it stays one restaurant, and its website does not change every day."""
+    with world.missing.open("a") as lines:
+        lines.write(f"z-gigi,Gigi,39.41,-0.3,Our street 41,46002,{SITE}/ours,\n")
+    world.web.pages = {"/ours": FOOD}
+    assert astuple(world.import_places(("Cafe", 39.4))) == (2, 0, 0, 0, 0)
+    assert world.read_menus()[0] == ["Gigi: 5 dishes"]
+    gigi = world.named("Gigi")
+    assert world.get(gigi).address == Address("Our street 41", "46002", "Valencia", "ES")
+    assert astuple(world.import_places(("Cafe", 39.4))) == (0, 0, 2, 0, 0)
+
+    both = [("Cafe", 39.4), ("Gigi", 39.41, [f"{SITE}/theirs"])]
+    assert astuple(world.import_places(*both)) == (0, 1, 2, 1, 0)
+    assert astuple(world.import_places(*both)) == (0, 0, 3, 0, 0)
+    assert rows(world) == [("Cafe", None, "active"), ("Gigi", f"{SITE}/theirs", "active")]
+    assert world.named("Gigi") == gigi
 
 
 def import_for_a_month(world, *places, wrong=None):
