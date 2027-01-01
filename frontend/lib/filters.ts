@@ -1,6 +1,8 @@
-import { allergenValues } from "./api-types";
+import { Allergen } from "./api-types";
 import { allDishes, byDistance, type Dish, isBestMatch, type Place, servesSearchedDish } from "./discover";
 import { parseList } from "./storage";
+
+export const allergenValues = Object.values(Allergen);
 
 export type PriceRange = { minCents: number | null; maxCents: number | null };
 export type PriceStep = { minCents: number; maxCents: number };

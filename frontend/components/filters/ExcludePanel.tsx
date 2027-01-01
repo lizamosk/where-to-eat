@@ -4,7 +4,7 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Typography from "@mui/material/Typography";
 import { capitalize } from "@mui/material/utils";
 import CloseIcon from "@mui/icons-material/Close";
-import { allergenValues } from "@/lib/api-types";
+import { allergenValues } from "@/lib/filters";
 import text from "@/lib/text";
 import styles from "@/assets/styles/ExcludePanel.module.scss";
 

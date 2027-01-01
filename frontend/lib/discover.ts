@@ -1,14 +1,13 @@
-import type { components } from "./api-types";
+import type { Coordinates, DishAnswer, MaybeAnswer, PlaceAnswer, SearchRequest, SearchResponse } from "./api-types";
 import text from "./text";
 
-type Api = components["schemas"];
 type WithDistance = { distance_m?: number }; // counted here, not by the API
-export type Dish = Api["DishAnswer"];
-export type Place = Api["PlaceAnswer"] & WithDistance;
-export type MaybePlace = Api["MaybeAnswer"] & WithDistance;
-export type Answer = Omit<Api["SearchResponse"], "places" | "maybe"> & { places: Place[]; maybe: MaybePlace[] };
-export type Query = Api["SearchRequest"];
-export type Position = Api["Coordinates"];
+export type Dish = DishAnswer;
+export type Place = PlaceAnswer & WithDistance;
+export type MaybePlace = MaybeAnswer & WithDistance;
+export type Answer = Omit<SearchResponse, "places" | "maybe"> & { places: Place[]; maybe: MaybePlace[] };
+export type Query = SearchRequest;
+export type Position = Coordinates;
 
 export async function discover(query: Query): Promise<Answer> {
   const response = await fetch("/api/discover", {
@@ -35,7 +34,7 @@ export function metersBetween(from: Position, to: Position) {
 }
 
 export function withDistances(answer: Answer, here: Position | null): Answer {
-  const measured = <T extends Api["MaybeAnswer"]>(place: T) => ({
+  const measured = <T extends MaybeAnswer>(place: T) => ({
     ...place,
     distance_m: here ? metersBetween(here, place.location) : undefined,
   });
