@@ -1,6 +1,6 @@
-import type { components } from "./api-types";
+import type { CityAnswer } from "./api-types";
 
-export type City = components["schemas"]["CityAnswer"];
+export type City = CityAnswer;
 
 export const VALENCIA: City = { name: "Valencia", country: "ES" };
 
