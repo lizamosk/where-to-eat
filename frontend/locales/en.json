@@ -63,7 +63,7 @@
     "locating": "Finding you…",
     "stopLocation": "Stop using my location",
     "useLocation": "Show closest first",
-    "locationFailed": "We could not get your location, so the places are not sorted by distance.",
+    "locationFailed": "We could not get your location, so the places are not sorted by distance. Allow location for your browser and this site in your settings, then try again.",
     "removeFilters": "Remove the price and match filters",
     "showAll": "Show all dishes"
   },
