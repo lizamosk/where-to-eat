@@ -221,9 +221,9 @@ source has a website of its own.
 ## Website
 
 `frontend/` is Next.js and Material UI. It passes a search to the API, so no CORS is needed. Its types are generated from
-`frontend/openapi.json`, which a backend test keeps equal to the API: a change that breaks the website fails its build. The user's location never leaves the
-browser: distances are computed there, and so are the filters. Excluded foods and the list of last searches are in
-`localStorage`. The API saves every search too, without who made it: see Statistics.
+`frontend/openapi.json`, which a backend test keeps equal to the API: a change that breaks the website fails its build.
+
+Imports go down this list only. CI does not check it.
 
 | Folder | What is inside |
 |---|---|
@@ -231,6 +231,34 @@ browser: distances are computed there, and so are the filters. Excluded foods an
 | `views/` | A screen: which components it shows |
 | `components/` | The parts of a screen, some in a folder by domain |
 | `hooks/` | The state and the calculations of the screens, one file per domain |
-| `lib/` | Plain functions: filters, distances, storage, location. Also the palette |
-| `assets/styles/` | All styles, in Sass. They win over those of Material UI, which are in a CSS layer |
-| `locales/en.json` | All text of the interface |
+| `lib/` | Plain functions: filters, distances, storage, location. Also the palettes (light and dark, the device chooses) and the generated `api-types.ts` |
+
+Next to them are `assets/styles/`, all styles, in Sass, and `locales/en.json`, all text of the interface. The styles of
+Material UI are in a CSS layer, `global.scss` is in a layer above it, and the styles of a component are in none, so they win.
+
+| Address | Screen |
+|---|---|
+| `/` | The search form. The server loads the cities at every visit. If the API does not answer in 3 seconds, only Valencia |
+| `/?s=<id>` | The results of a saved search. They are in this browser only, so the link does not work in another one |
+| `/recent` | The last searches |
+
+**A search.** Before the first one, the website asks if it may use the location. `useSearch` then asks the API and, after a
+yes, the browser for the location at the same time. It saves the answer in the browser and opens `/?s=<id>`. Opening a saved
+search does not search again, so its menus can be old: "Search again" asks the API. If the user has left the page, the answer
+is only saved.
+
+**Results.** The API sends everything it found, and the browser does the rest without a new request: distances, filters and
+order. The best matches are first, then other dishes that fit, then similar ones. In each group the closest place is first,
+or, without a location, the order of the API stays. With an excluded food, a dish whose allergens were not checked is hidden
+too. A list of more than 10 places draws only the cards near the screen.
+
+**In the browser.** The user's location is never saved and never leaves the browser, only the distances are saved. The API
+saves every search too, without who made it: see Statistics. If `localStorage` is blocked, a search still works, but nothing
+is remembered.
+
+| Key in `localStorage` | Meaning |
+|---|---|
+| `searches` | The last 20 searches with their answers, fewer if the storage is full. The same dish and city replaces the old one. Rename the key when the format of an answer changes, so old answers are not opened |
+| `excluded` | Excluded foods, for every search. The other filters are forgotten with the results |
+| `city` | The last city |
+| `location` | `yes` or `no`: may we use the location. Also `no` after the browser refuses |

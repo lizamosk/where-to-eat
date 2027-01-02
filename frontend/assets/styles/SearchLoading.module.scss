@@ -7,7 +7,7 @@
   margin-block: 4px 24px;
   padding: 14px 16px;
   border-radius: 22px;
-  background-color: $rice;
+  @include rice-panel;
 
   @include up($sm) {
     gap: 20px;
