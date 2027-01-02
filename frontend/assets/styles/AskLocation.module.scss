@@ -4,7 +4,7 @@
   max-width: 440px;
   padding: 22px;
   border-radius: 24px;
-  background-color: $rice;
+  @include rice-panel;
 }
 
 .reason {

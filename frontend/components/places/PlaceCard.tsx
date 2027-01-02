@@ -45,7 +45,12 @@ export default function PlaceCard({
           {original}
         </Typography>
       )}
-      <Typography variant="body2" color={highlighted ? "textPrimary" : "textSecondary"} className={styles.description}>
+      <Typography
+        variant="body2"
+        component="div"
+        color={highlighted ? "textPrimary" : "textSecondary"}
+        className={styles.description}
+      >
         <Ingredients dish={topDish} searchedDish={searchedDish} />
       </Typography>
     </>

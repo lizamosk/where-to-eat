@@ -36,7 +36,7 @@
   &.active {
     border-color: $text;
     background-color: $text;
-    color: $white;
+    color: $background;
   }
 
   @include up($sm) {

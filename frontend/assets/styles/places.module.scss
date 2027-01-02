@@ -68,10 +68,10 @@
   overflow: clip; // hidden would stop "Show less" from sticking to the screen
   border: 2px solid $divider;
   border-radius: 22px;
-  background-color: $white;
+  background-color: $background;
 
   &.highlighted {
-    border-color: $text;
+    border-color: light-dark($ink, $rice);
   }
 }
 
@@ -102,6 +102,21 @@
   margin-top: 2px;
 }
 
+.ingredients {
+  @include plain-list;
+
+  li {
+    display: inline-block; // a short ingredient stays on one line
+
+    &:not(:last-child)::after {
+      content: "·" / ""; // silent for a screen reader
+      margin-inline: 6px;
+      font-weight: 700;
+      color: $primary;
+    }
+  }
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
@@ -110,13 +125,13 @@
   margin-top: 10px;
   padding-inline: 8px 14px;
   border-radius: 18px;
-  background-color: $text;
+  background-color: light-dark($ink, $rice);
   font-weight: 700;
-  color: $white;
+  color: light-dark($white, $ink);
 
   svg {
     font-size: 24px;
-    color: $rice;
+    color: light-dark($rice, $ink);
   }
 }
 
@@ -229,6 +244,7 @@
 }
 
 .pricePan {
+  @include light-colors; // the pan is the same in both themes
   @include display-font;
   display: grid;
   place-items: center;
@@ -236,6 +252,7 @@
   aspect-ratio: 640 / 600;
   background: url("/price-pan.svg") center / contain no-repeat;
   font-size: 17px;
+  color: $text;
   text-align: center;
   white-space: nowrap;
 

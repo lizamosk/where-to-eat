@@ -1,6 +1,7 @@
 @use "shared" as *;
 
 .home {
+  @include light-colors;
   display: flex;
   flex-direction: column;
   min-height: 100dvh;

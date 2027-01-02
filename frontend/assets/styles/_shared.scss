@@ -3,12 +3,15 @@ $primary: var(--mui-palette-primary-main);
 $text: var(--mui-palette-text-primary);
 $text-secondary: var(--mui-palette-text-secondary);
 $divider: var(--mui-palette-divider);
+$background: var(--mui-palette-background-default);
 
 $white: #fff;
 $rice: #ffc72e;
-$wash: #f3f5f5;
-$mint: #dcefeb;
-$vanilla: #fff8dc;
+$ink: #22252b; // on yellow, in both themes
+$dark-tint: #252a30;
+$wash: light-dark(#f3f5f5, #22262b);
+$mint: light-dark(#dcefeb, #1d2126);
+$vanilla: light-dark(#fff8dc, $dark-tint);
 
 // The breakpoints of Material UI
 $sm: 600px;
@@ -29,11 +32,27 @@ $md: 900px;
 
 @mixin dark-button {
   background-color: $text;
-  color: $white;
+  color: $background;
 
   &:hover {
     background-color: $primary;
   }
+}
+
+// A yellow block. In the dark it is only outlined in yellow
+@mixin rice-panel {
+  background-color: light-dark($rice, $dark-tint);
+  box-shadow: inset 0 0 0 2px $rice;
+}
+
+// For a part of the page that looks the same in both themes. The values of the light palette in lib/theme.ts
+@mixin light-colors {
+  color-scheme: light;
+  --mui-palette-primary-main: #0d6a5f;
+  --mui-palette-text-primary: #{$ink};
+  --mui-palette-text-secondary: #5b6068;
+  --mui-palette-action-activeChannel: 0 0 0; // hover circles
+  --mui-palette-background-default: #{$white};
 }
 
 @mixin plain-list {

@@ -4,6 +4,10 @@
 @layer mui, global;
 
 @layer global {
+  :root {
+    color-scheme: light dark; // for light-dark()
+  }
+
   body {
     line-height: 1.45;
     font-variant-numeric: lining-nums;
@@ -12,7 +16,7 @@
 
   ::selection {
     background: $rice;
-    color: $text;
+    color: $ink;
   }
 
   :focus-visible {

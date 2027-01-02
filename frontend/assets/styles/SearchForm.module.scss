@@ -15,7 +15,7 @@
   padding-inline: 4px;
   border: 2px solid $text;
   border-radius: 28px;
-  background-color: $white;
+  background-color: $background;
   color: $text;
 
   &:focus-within {
@@ -158,9 +158,10 @@
 
     &:global(.Mui-focused) {
       background-color: $rice;
+      color: $ink;
 
       .country {
-        color: $text;
+        color: $ink;
       }
     }
   }
