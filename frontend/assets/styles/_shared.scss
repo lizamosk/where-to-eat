@@ -3,14 +3,15 @@ $primary: var(--mui-palette-primary-main);
 $text: var(--mui-palette-text-primary);
 $text-secondary: var(--mui-palette-text-secondary);
 $divider: var(--mui-palette-divider);
-$paper: var(--mui-palette-background-default);
+$background: var(--mui-palette-background-default);
 
 $white: #fff;
 $rice: #ffc72e;
 $ink: #22252b; // on yellow, in both themes
+$dark-tint: #252a30;
 $wash: light-dark(#f3f5f5, #22262b);
 $mint: light-dark(#dcefeb, #1d2126);
-$vanilla: light-dark(#fff8dc, #252a30);
+$vanilla: light-dark(#fff8dc, $dark-tint);
 
 // The breakpoints of Material UI
 $sm: 600px;
@@ -31,7 +32,7 @@ $md: 900px;
 
 @mixin dark-button {
   background-color: $text;
-  color: $paper;
+  color: $background;
 
   &:hover {
     background-color: $primary;
@@ -40,7 +41,7 @@ $md: 900px;
 
 // A yellow block. In the dark it is only outlined in yellow
 @mixin rice-panel {
-  background-color: light-dark($rice, #252a30);
+  background-color: light-dark($rice, $dark-tint);
   box-shadow: inset 0 0 0 2px $rice;
 }
 

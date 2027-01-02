@@ -65,11 +65,11 @@
   height: 22px;
   border: 2px solid $text;
   border-radius: 6px;
-  background-color: $paper;
+  background-color: $background;
 
   :global(.Mui-checked) & {
     background-color: $text;
-    color: $paper;
+    color: $background;
   }
 
   svg {

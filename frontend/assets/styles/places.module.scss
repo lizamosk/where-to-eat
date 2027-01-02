@@ -68,7 +68,7 @@
   overflow: clip; // hidden would stop "Show less" from sticking to the screen
   border: 2px solid $divider;
   border-radius: 22px;
-  background-color: $paper;
+  background-color: $background;
 
   &.highlighted {
     border-color: light-dark($ink, $rice);
@@ -244,6 +244,7 @@
 }
 
 .pricePan {
+  @include light-colors; // the pan is the same in both themes
   @include display-font;
   display: grid;
   place-items: center;
@@ -251,7 +252,7 @@
   aspect-ratio: 640 / 600;
   background: url("/price-pan.svg") center / contain no-repeat;
   font-size: 17px;
-  color: $ink;
+  color: $text;
   text-align: center;
   white-space: nowrap;
 
@@ -277,6 +278,6 @@
     font-weight: 700;
     line-height: 1.05;
     white-space: normal;
-    color: #5b6068; // its pan stays white
+    color: $text-secondary;
   }
 }
